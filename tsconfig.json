@@ -1,0 +1,10 @@
+{
+  "//": "Fork addition: lets workflow steps that run `npx --prefix web tsx -e` from the repository root resolve the web app's @/ imports.",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": { "@/*": ["web/src/*"] },
+    "esModuleInterop": true,
+    "skipLibCheck": true
+  },
+  "include": []
+}
