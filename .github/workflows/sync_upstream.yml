@@ -1,60 +1,106 @@
 name: Sync Fork with Upstream
 
-# Keeps every user's fork of anandanair/job-scraper in lockstep with the primary
-# repository, so the desktop launcher always pulls current code.
+# This fork carries its own changes (French sources, location fixes...), so the
+# upstream fast-forward-only sync cannot work. This workflow MERGES
+# anandanair/job-scraper main into this fork's default branch every day.
 #
-# Note: GitHub disables scheduled workflows after 60 days of repository
-# inactivity. If upstream goes quiet for a long time, re-enable this workflow
-# from the Actions tab (or run it manually) to resume automatic syncing.
+# - Clean merge  -> pushed automatically.
+# - Conflict     -> nothing is pushed; an issue titled "Upstream sync conflict"
+#                   is opened (or updated) so the conflict can be resolved locally:
+#                     git fetch upstream && git merge upstream/main
+#
+# Note: GitHub's built-in GITHUB_TOKEN cannot push commits that modify files in
+# .github/workflows. If upstream changes a workflow, add a repository secret
+# SYNC_TOKEN (fine-grained token on this repo with Contents + Workflows: read/write)
+# and it will be used instead.
+#
+# GitHub disables scheduled workflows after 60 days without repository activity;
+# re-enable it from the Actions tab if that happens.
 
 on:
   schedule:
-    # Daily at 18:35 UTC (off-peak to prevent runner delays)
     - cron: "35 18 * * *"
-  workflow_dispatch: # Allows manual trigger anytime from the Actions tab
+  workflow_dispatch:
 
-# Never let two syncs race each other on the same fork.
 concurrency:
   group: sync-upstream
   cancel-in-progress: false
 
-jobs:
-  sync_latest_from_upstream:
-    runs-on: ubuntu-latest
-    name: Sync main branch with upstream
-    permissions:
-      contents: write
+permissions:
+  contents: write
+  issues: write
 
+jobs:
+  merge_upstream:
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN || github.token }}
 
-      - name: Sync with Upstream via GitHub CLI
+      - name: Merge upstream main
+        id: merge
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
+          UPSTREAM: anandanair/job-scraper
         run: |
           set -euo pipefail
-
-          UPSTREAM="anandanair/job-scraper"
-
-          if [ "$REPO" = "$UPSTREAM" ]; then
-            echo "Running on the upstream primary repository. No sync needed."
+          if [ "${{ github.repository }}" = "$UPSTREAM" ]; then
+            echo "Running on upstream itself; nothing to do."
+            echo "result=skip" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          # Resolve the fork's default branch instead of assuming "main".
-          BRANCH=$(gh repo view "$REPO" --json defaultBranchRef --jq '.defaultBranchRef.name')
-          echo "Syncing $REPO ($BRANCH) with $UPSTREAM..."
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream "https://github.com/$UPSTREAM.git"
+          git fetch upstream main
 
-          # gh repo sync fails hard when the fork has diverged (local commits on
-          # the default branch). Detect that first and report it clearly instead
-          # of failing the workflow with an opaque error every single day.
-          if ! gh repo sync "$REPO" --source "$UPSTREAM" --branch "$BRANCH"; then
-            echo "::warning title=Fork has diverged::Could not fast-forward $REPO/$BRANCH from $UPSTREAM. The fork has local commits on its default branch. Delete or reset the branch in your fork to resume automatic syncing."
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "Already up to date with upstream."
+            echo "result=uptodate" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          echo "Fork synced successfully."
+          if git merge --no-edit upstream/main; then
+            echo "result=merged" >> "$GITHUB_OUTPUT"
+          else
+            git diff --name-only --diff-filter=U > conflicts.txt || true
+            git merge --abort
+            echo "result=conflict" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Push merge
+        if: steps.merge.outputs.result == 'merged'
+        run: git push origin HEAD
+
+      - name: Report conflict
+        if: steps.merge.outputs.result == 'conflict'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          {
+            echo "The daily merge of anandanair/job-scraper main into this fork hit conflicts. Nothing was pushed."
+            echo
+            echo "Conflicting files:"
+            echo '```'
+            cat conflicts.txt
+            echo '```'
+            echo
+            echo "Resolve locally:"
+            echo '```'
+            echo "git fetch upstream && git merge upstream/main"
+            echo "# fix conflicts, then: git commit && git push"
+            echo '```'
+            echo
+            echo "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          } > body.md
+          existing=$(gh issue list --state open --search "Upstream sync conflict in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file body.md
+          else
+            gh issue create --title "Upstream sync conflict" --body-file body.md
+          fi
+          echo "::warning title=Upstream sync conflict::See the open issue for the conflicting files."
