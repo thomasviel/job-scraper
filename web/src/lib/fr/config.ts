@@ -54,10 +54,19 @@ export interface CompanyExclusionSettings {
   excluded_description_words: string[];
 }
 
+/** Where Direct ATS (company career sites) jobs must be located to be kept. */
+export interface AtsLocationSettings {
+  /** A job is kept when its location contains one of these (whole words). "France" = any French location. */
+  allowed_places: string[];
+  /** Also keep fully remote jobs open to France / Europe, wherever the company is. */
+  keep_remote: boolean;
+}
+
 export interface FrSourceSettings {
   adzuna: AdzunaSettings;
   remote: RemoteLocationSettings;
   companies: CompanyExclusionSettings;
+  ats: AtsLocationSettings;
 }
 
 /** Main ESN / IT and engineering consulting firms in France (editable in the settings). */
@@ -119,6 +128,10 @@ export const DEFAULT_FR_SOURCE_SETTINGS: FrSourceSettings = {
     excluded_companies: DEFAULT_EXCLUDED_COMPANIES,
     excluded_description_words: DEFAULT_EXCLUDED_DESCRIPTION_WORDS,
   },
+  ats: {
+    allowed_places: ["France"],
+    keep_remote: true,
+  },
 };
 
 const SETTINGS_ROW_ID = 1;
@@ -162,6 +175,16 @@ export function normalizeFrSourceSettings(raw: unknown): FrSourceSettings {
     },
     remote: normalizeRemoteSettings((raw as any)?.remote),
     companies: normalizeCompanySettings((raw as any)?.companies),
+    ats: normalizeAtsSettings((raw as any)?.ats),
+  };
+}
+
+function normalizeAtsSettings(raw: unknown): AtsLocationSettings {
+  const d = DEFAULT_FR_SOURCE_SETTINGS.ats;
+  const a = (raw ?? {}) as Partial<AtsLocationSettings>;
+  return {
+    allowed_places: a.allowed_places === undefined ? d.allowed_places : cleanList(a.allowed_places, 100),
+    keep_remote: a.keep_remote === undefined ? d.keep_remote : Boolean(a.keep_remote),
   };
 }
 

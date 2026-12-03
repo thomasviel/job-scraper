@@ -21,6 +21,7 @@ function toPublic(settings: FrSourceSettings) {
     },
     remote: settings.remote,
     companies: settings.companies,
+    ats: settings.ats,
   };
 }
 
@@ -52,6 +53,7 @@ export async function POST(req: Request) {
       // A request without "remote" (older client) keeps the stored remote settings.
       remote: body?.remote === undefined ? current.remote : incoming.remote,
       companies: body?.companies === undefined ? current.companies : incoming.companies,
+      ats: body?.ats === undefined ? current.ats : incoming.ats,
     });
     return NextResponse.json(toPublic(saved));
   } catch (err: any) {

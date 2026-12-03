@@ -9,10 +9,13 @@
  *                                  one provider only
  *
  * Only jobs located in France, or remote from a European country, are kept: these boards
- * often list a company's jobs worldwide.
+ * often list a company's jobs worldwide. The allowed places are then narrowed by
+ * buildAtsLocationFilter (setting, applied to every Direct ATS provider).
  */
 import type { ScrapedJob } from "@/lib/scraper/types";
 import { convertHtmlToMarkdown } from "@/lib/scraper/html-to-markdown";
+import { createSupabaseStaticClient } from "@/utils/supabase/server";
+import { DEFAULT_FR_SOURCE_SETTINGS, loadFrSourceSettings, type AtsLocationSettings } from "@/lib/fr/config";
 
 const UA = "JobTrack/2.0 (Open Source Job Discovery Engine)";
 const TIMEOUT_MS = 20000;
@@ -78,7 +81,7 @@ export function withEnglishQueryVariants(queries: string[]): string[] {
   return Array.from(out);
 }
 
-// ---------------------------------------------------------------- Location (free-text, upstream providers)
+// ---------------------------------------------------------------- Location
 
 const FRENCH_PLACES = [
   "france", "paris", "ile de france", "toulouse", "blagnac", "labege", "colomiers", "lyon", "marseille",
@@ -89,17 +92,49 @@ const FRENCH_PLACES = [
 const REMOTE_WORDS = ["remote", "teletravail", "full remote", "anywhere", "worldwide"];
 const EUROPE_WORDS = ["europe", "emea", "eu", "cet", "france"];
 
+const LOOKALIKE = / (tx|texas|ontario|kentucky|usa|united states) /;
+
+function isFrenchText(loc: string): boolean {
+  return loc.includes(" france ") || FRENCH_PLACES.some((p) => loc.includes(` ${p} `));
+}
+
+function isRemoteEuropeText(text: string): boolean {
+  return REMOTE_WORDS.some((w) => text.includes(` ${w} `)) && EUROPE_WORDS.some((w) => text.includes(` ${w} `));
+}
+
 /**
- * Free-text location check for Greenhouse / Lever / Ashby jobs: a French place, or remote work
- * open to Europe ("Remote - EMEA", "Remote (France)"). "Paris, TX" style lookalikes are rejected.
+ * Location rule for Direct ATS jobs, from Settings > Sources françaises > Sites carrière:
+ * a job is kept when its location contains an allowed place ("France" = anywhere in France),
+ * or, if keep_remote, when it is fully remote and open to France / Europe ("Remote - EMEA",
+ * "Anywhere in France", or a title like "Backend Engineer (Paris or Remote France)").
  */
-export function isFranceCompatibleLocation(location: string | null | undefined): boolean {
-  const loc = normalize(location || "");
-  if (!loc.trim()) return false;
-  if (/ (tx|texas|ontario|kentucky|usa|united states) /.test(loc)) return false;
-  if (FRENCH_PLACES.some((p) => loc.includes(` ${p} `))) return true;
-  const remote = REMOTE_WORDS.some((w) => loc.includes(` ${w} `));
-  return remote && EUROPE_WORDS.some((w) => loc.includes(` ${w} `));
+export function buildAtsLocationFilter(settings: AtsLocationSettings) {
+  const places = settings.allowed_places.map((p) => normalize(p).trim()).filter(Boolean);
+  return (job: Pick<ScrapedJob, "location" | "provider" | "workplace_type" | "job_title">): boolean => {
+    const loc = normalize(job.location || "");
+    if (LOOKALIKE.test(loc)) return false;
+    const extra = (EXTRA_ATS_PROVIDERS as readonly string[]).includes(String(job.provider));
+    const remote = extra
+      ? job.workplace_type === "remote" // country already checked (France / Europe)
+      : isRemoteEuropeText(loc) || isRemoteEuropeText(normalize(job.job_title || ""));
+    if (settings.keep_remote && remote) return true;
+    if (!loc.trim()) return false;
+    if (places.length === 0) return isFrenchText(loc);
+    return places.some((p) => (p === "france" ? isFrenchText(loc) : loc.includes(` ${p} `)));
+  };
+}
+
+export async function loadAtsLocationFilter() {
+  let settings = DEFAULT_FR_SOURCE_SETTINGS.ats;
+  try {
+    settings = (await loadFrSourceSettings(createSupabaseStaticClient())).ats;
+  } catch (err: any) {
+    console.warn(`[Direct ATS] Location settings unavailable, keeping jobs in France: ${err?.message || err}`);
+  }
+  console.log(
+    `[Direct ATS] Allowed places: ${settings.allowed_places.join(", ") || "France"}${settings.keep_remote ? " + full remote (France/Europe)" : ""}.`
+  );
+  return buildAtsLocationFilter(settings);
 }
 
 // ---------------------------------------------------------------- Providers

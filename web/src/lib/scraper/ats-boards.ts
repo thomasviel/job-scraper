@@ -1,7 +1,7 @@
 import { ScrapedJob } from "./types";
 import { convertHtmlToMarkdown } from "./html-to-markdown";
 import { ExistingJobsCache, isDuplicateJob } from "./supabase-utils";
-import { fetchExtraAtsCompanyJobs, isFranceCompatibleLocation, withEnglishQueryVariants } from "@/lib/fr/moreAts";
+import { fetchExtraAtsCompanyJobs, loadAtsLocationFilter, withEnglishQueryVariants } from "@/lib/fr/moreAts";
 
 interface GreenhouseJobItem {
   id: number | string;
@@ -314,6 +314,7 @@ export async function scrapeTargetCompanies(
   const maxLimit = typeof limit === "number" && limit > 0 ? limit : Infinity;
   const frenchQueries = filterKeywords; // Fork: French queries + English variants (src/lib/fr/moreAts.ts)
   filterKeywords = withEnglishQueryVariants(filterKeywords);
+  const isAllowedPlace = await loadAtsLocationFilter();
 
   for (const company of companies) {
     if (allJobs.length >= maxLimit) break;
@@ -335,8 +336,7 @@ export async function scrapeTargetCompanies(
       found = await fetchExtraAtsCompanyJobs(company, frenchQueries);
     }
 
-    // Fork: France / remote Europe only (SmartRecruiters/Recruitee/Workable are filtered by country code)
-    found = found.filter((j) => !["greenhouse", "lever", "ashby"].includes(j.provider) || isFranceCompatibleLocation(j.location));
+    found = found.filter(isAllowedPlace); // Fork: allowed places setting (src/lib/fr/moreAts.ts)
     const unseen = found.filter(
       (j) => !isDuplicateJob(j.job_id, j.company, j.job_title, dedupCache)
     );

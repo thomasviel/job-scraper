@@ -35,6 +35,11 @@ interface RemoteSettings {
   keep_worldwide: boolean;
 }
 
+interface AtsSettings {
+  allowed_places: string[];
+  keep_remote: boolean;
+}
+
 interface CompanySettings {
   enabled: boolean;
   excluded_companies: string[];
@@ -72,11 +77,17 @@ export function FrenchSourcesSettings() {
   const [companies, setCompanies] = useState<CompanySettings | null>(null);
   const [companiesText, setCompaniesText] = useState("");
   const [esnWordsText, setEsnWordsText] = useState("");
+  const [ats, setAts] = useState<AtsSettings | null>(null);
+  const [atsText, setAtsText] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
 
-  const applyLoaded = (a: AdzunaPublic, r?: RemoteSettings, c?: CompanySettings) => {
+  const applyLoaded = (a: AdzunaPublic, r?: RemoteSettings, c?: CompanySettings, t?: AtsSettings) => {
+    if (t) {
+      setAts(t);
+      setAtsText(t.allowed_places.join(", "));
+    }
     if (c) {
       setCompanies(c);
       setCompaniesText(c.excluded_companies.join(", "));
@@ -97,7 +108,7 @@ export function FrenchSourcesSettings() {
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Erreur de chargement");
-        applyLoaded(data.adzuna, data.remote, data.companies);
+        applyLoaded(data.adzuna, data.remote, data.companies, data.ats);
       })
       .catch((err) => setStatus({ ok: false, message: err.message }))
       .finally(() => setLoading(false));
@@ -127,6 +138,7 @@ export function FrenchSourcesSettings() {
             required_title_words: toList(requiredText),
             exclude_title_words: toList(excludeText), },
           ...(remote ? { remote: { ...remote, allowed_locations: toList(remoteText) } } : {}),
+          ...(ats ? { ats: { ...ats, allowed_places: toList(atsText) } } : {}),
           ...(companies
             ? {
                 companies: {
@@ -140,7 +152,7 @@ export function FrenchSourcesSettings() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erreur d'enregistrement");
-      applyLoaded(data.adzuna, data.remote, data.companies);
+      applyLoaded(data.adzuna, data.remote, data.companies, data.ats);
       setStatus({ ok: true, message: "Sources françaises enregistrées." });
     } catch (err: any) {
       setStatus({ ok: false, message: err.message });
@@ -472,6 +484,37 @@ export function FrenchSourcesSettings() {
               Remettre la liste Europe par défaut
             </button>
           </div>
+          <p className={hintClass}>Séparez les lieux par des virgules ou des retours à la ligne. Sans effet sur les offres déjà collectées.</p>
+        </div>
+      )}
+
+      {ats && (
+        <div className="pt-4 border-t border-slate-100 space-y-3">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-indigo-600" /> Sites carrière — lieux acceptés
+            </h3>
+            <p className={hintClass}>
+              S'applique uniquement aux sites carrière des entreprises (Réglages › Recherche › Sites carrière). Une offre
+              est gardée si son lieu contient l'un de ces lieux ; « France » accepte toute la France.
+            </p>
+          </div>
+          <textarea
+            rows={2}
+            value={atsText}
+            onChange={(e) => setAtsText(e.target.value)}
+            placeholder="France"
+            className={inputClass}
+          />
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={ats.keep_remote}
+              onChange={(e) => setAts({ ...ats, keep_remote: e.target.checked })}
+              className="w-4 h-4 accent-indigo-600"
+            />
+            Garder aussi les offres en 100 % télétravail (France ou Europe), où que soit l'entreprise
+          </label>
           <p className={hintClass}>Séparez les lieux par des virgules ou des retours à la ligne. Sans effet sur les offres déjà collectées.</p>
         </div>
       )}
