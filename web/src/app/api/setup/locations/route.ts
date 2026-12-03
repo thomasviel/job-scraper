@@ -28,8 +28,12 @@ export async function GET() {
       };
     });
 
+    // Code presets added after the table was seeded (e.g. France, Paris) are still offered.
+    const knownGeoIds = new Set(merged.map((l) => l.geo_id));
+    const missingPresets = PRESET_GEO_LOCATIONS.filter((p) => !knownGeoIds.has(p.geo_id));
+
     return NextResponse.json({
-      locations: merged as GeoLocationItem[],
+      locations: [...merged, ...missingPresets] as GeoLocationItem[],
       source: "database",
     });
   } catch (err: any) {

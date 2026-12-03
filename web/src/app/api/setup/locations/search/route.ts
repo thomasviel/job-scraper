@@ -5,6 +5,10 @@ export const dynamic = "force-dynamic";
 
 const LINKEDIN_GEO_TYPEAHEAD_URL = "https://www.linkedin.com/jobs-guest/api/typeaheadHits";
 
+// LinkedIn rate-limits this endpoint (HTTP 429), so successful lookups are cached in memory.
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const cache = new Map<string, { at: number; locations: GeoLocationItem[] }>();
+
 interface LinkedInTypeaheadHit {
   id?: string;
   type?: string;
@@ -20,6 +24,12 @@ export async function GET(req: Request) {
   const q = (new URL(req.url).searchParams.get("q") || "").trim();
   if (q.length < 2) {
     return NextResponse.json({ locations: [] });
+  }
+
+  const cacheKey = q.toLowerCase();
+  const cached = cache.get(cacheKey);
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+    return NextResponse.json({ locations: cached.locations, cached: true });
   }
 
   const url = new URL(LINKEDIN_GEO_TYPEAHEAD_URL);
@@ -58,6 +68,8 @@ export async function GET(req: Request) {
         };
       });
 
+    if (cache.size > 500) cache.clear();
+    cache.set(cacheKey, { at: Date.now(), locations });
     return NextResponse.json({ locations });
   } catch (err: any) {
     return NextResponse.json({ locations: [], error: err?.message || "LinkedIn location search failed." });

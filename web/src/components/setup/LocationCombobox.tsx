@@ -97,7 +97,7 @@ export function LocationCombobox({
       } finally {
         if (!controller.signal.aborted) setIsSearchingRemote(false);
       }
-    }, 300);
+    }, 500);
     return () => {
       clearTimeout(timer);
       controller.abort();
