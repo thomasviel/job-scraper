@@ -3,6 +3,7 @@ import { ScrapedJob, LinkedInConfig, CareersFutureConfig } from "./types";
 import { DreamJobProfile, Resume, SearchLocation } from "@/types";
 import { resolveGeoLocation } from "../setup/geoLocations";
 import { hideExcludedCompanyJobs } from "@/lib/fr/companyFilter";
+import { dropFuzzyDuplicates } from "@/lib/fr/dedup";
 
 export interface LoadedScraperSettings {
   scrapingSources: string[];
@@ -288,7 +289,7 @@ export async function saveJobsToSupabase(
   }
 
   const seenJobIds = new Set<string>();
-  const validJobs = jobs.filter((j) => {
+  let validJobs = jobs.filter((j) => {
     const id = j.job_id?.trim();
     if (!id || seenJobIds.has(id)) return false;
     seenJobIds.add(id);
@@ -304,6 +305,8 @@ export async function saveJobsToSupabase(
   }
 
   try {
+    validJobs = await dropFuzzyDuplicates(supabase, validJobs); // Fork: near-duplicates (src/lib/fr/dedup.ts)
+    if (validJobs.length === 0) return 0;
     const baseMs = Date.now();
     const payload = validJobs.map((j, idx) => {
       // Preserve batch priority order with distinct 1ms timestamps so pagination stays deterministic
