@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import fs from "fs";
 import path from "path";
+import { requireBasicAuth } from "@/lib/fr/basicAuth"; // Fork: password protection
 
 function isSupabaseConfigured(): boolean {
   if (process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL) {
@@ -36,6 +37,8 @@ function isSupabaseConfigured(): boolean {
 }
 
 export function proxy(request: NextRequest) {
+  const denied = requireBasicAuth(request); // Fork: see src/lib/fr/basicAuth.ts
+  if (denied) return denied;
   const { pathname } = request.nextUrl;
 
   // 1. Allow internal Next.js assets, public files, and all API endpoints
