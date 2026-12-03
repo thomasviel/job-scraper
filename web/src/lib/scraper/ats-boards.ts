@@ -1,6 +1,7 @@
 import { ScrapedJob } from "./types";
 import { convertHtmlToMarkdown } from "./html-to-markdown";
 import { ExistingJobsCache, isDuplicateJob } from "./supabase-utils";
+import { fetchExtraAtsCompanyJobs, withEnglishQueryVariants } from "@/lib/fr/moreAts";
 
 interface GreenhouseJobItem {
   id: number | string;
@@ -311,6 +312,8 @@ export async function scrapeTargetCompanies(
 ): Promise<ScrapedJob[]> {
   const allJobs: ScrapedJob[] = [];
   const maxLimit = typeof limit === "number" && limit > 0 ? limit : Infinity;
+  const frenchQueries = filterKeywords; // Fork: French queries + English variants (src/lib/fr/moreAts.ts)
+  filterKeywords = withEnglishQueryVariants(filterKeywords);
 
   for (const company of companies) {
     if (allJobs.length >= maxLimit) break;
@@ -326,6 +329,10 @@ export async function scrapeTargetCompanies(
     if (found.length === 0) {
       // Try Ashby
       found = await fetchAshbyCompanyJobs(clean, filterKeywords);
+    }
+    if (found.length === 0) {
+      // Fork: SmartRecruiters, Recruitee, Workable
+      found = await fetchExtraAtsCompanyJobs(company, frenchQueries);
     }
 
     const unseen = found.filter(
