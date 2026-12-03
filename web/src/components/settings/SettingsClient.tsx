@@ -14,6 +14,7 @@ import { AutomationBudgetSettings } from "./AutomationBudgetSettings";
 import { CloudWorkflowsSettings } from "./CloudWorkflowsSettings";
 import { ExecutionLogsTab } from "./ExecutionLogsTab";
 import { SettingsStickyBar } from "./SettingsStickyBar";
+import { FrenchSourcesSettings } from "./FrenchSourcesSettings";
 
 interface SettingsClientProps {
   initialSettings: AppSettings | null;
@@ -347,6 +348,9 @@ export default function SettingsClient({
       {activeTab === "search" && (
         <JobSearchSettings settings={settings} onChange={handleFieldChange} />
       )}
+
+      {/* Fork: French job sources (own save button, stored outside app_settings) */}
+      {activeTab === "search" && <FrenchSourcesSettings />}
 
       {activeTab === "dream" && (
         <DreamJobSettings settings={settings} onChange={handleFieldChange} />

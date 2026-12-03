@@ -1,0 +1,337 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { Loader2, MapPin, Save, CheckCircle2, AlertTriangle, ExternalLink } from "lucide-react";
+
+type ContractType = "permanent" | "contract" | "unknown";
+
+interface AdzunaPublic {
+  enabled: boolean;
+  app_id: string;
+  app_key: string;
+  has_app_key: boolean;
+  env_credentials: boolean;
+  keywords: string[];
+  required_title_words: string[];
+  exclude_title_words: string[];
+  where: string;
+  distance_km: number;
+  contract_types: ContractType[];
+  full_time_only: boolean;
+  max_days_old: number;
+  max_results: number;
+  min_hours_between_runs: number;
+  last_run_at?: string | null;
+}
+
+const CONTRACT_LABELS: Record<ContractType, string> = {
+  permanent: "CDI",
+  contract: "CDD / contrat",
+  unknown: "Non précisé",
+};
+
+const toList = (text: string) =>
+  text
+    .split(/[\n,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+const inputClass =
+  "w-full mt-1 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900";
+const labelClass = "block text-xs font-bold text-slate-700";
+const hintClass = "text-[11px] text-slate-500 mt-1";
+
+/**
+ * Settings panel for this fork's French job sources (Adzuna for now). Loads and saves on its own
+ * through /api/fr-sources, independently of the main settings save bar.
+ */
+export function FrenchSourcesSettings() {
+  const [adzuna, setAdzuna] = useState<AdzunaPublic | null>(null);
+  const [keywordsText, setKeywordsText] = useState("");
+  const [requiredText, setRequiredText] = useState("");
+  const [excludeText, setExcludeText] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
+
+  const applyLoaded = (a: AdzunaPublic) => {
+    setAdzuna(a);
+    setKeywordsText(a.keywords.join("\n"));
+    setRequiredText(a.required_title_words.join("\n"));
+    setExcludeText(a.exclude_title_words.join("\n"));
+  };
+
+  useEffect(() => {
+    fetch("/api/fr-sources")
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Erreur de chargement");
+        applyLoaded(data.adzuna);
+      })
+      .catch((err) => setStatus({ ok: false, message: err.message }))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const update = <K extends keyof AdzunaPublic>(key: K, value: AdzunaPublic[K]) =>
+    setAdzuna((prev) => (prev ? { ...prev, [key]: value } : prev));
+
+  const toggleContract = (c: ContractType) => {
+    if (!adzuna) return;
+    const set = new Set(adzuna.contract_types);
+    if (set.has(c)) set.delete(c);
+    else set.add(c);
+    update("contract_types", Array.from(set));
+  };
+
+  const handleSave = async () => {
+    if (!adzuna) return;
+    setSaving(true);
+    setStatus(null);
+    try {
+      const res = await fetch("/api/fr-sources", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          adzuna: { ...adzuna, keywords: toList(keywordsText),
+            required_title_words: toList(requiredText),
+            exclude_title_words: toList(excludeText), },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Erreur d'enregistrement");
+      applyLoaded(data.adzuna);
+      setStatus({ ok: true, message: "Sources françaises enregistrées." });
+    } catch (err: any) {
+      setStatus({ ok: false, message: err.message });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="p-6 bg-white border border-slate-200 rounded-2xl flex items-center gap-2 text-sm text-slate-500">
+        <Loader2 className="w-4 h-4 animate-spin" /> Chargement des sources françaises…
+      </div>
+    );
+  }
+
+  if (!adzuna) {
+    return (
+      <div className="p-6 bg-white border border-rose-200 rounded-2xl text-sm text-rose-700">
+        Sources françaises indisponibles : {status?.message}. Relancez l'application pour appliquer la migration de base de données.
+      </div>
+    );
+  }
+
+  const hasCredentials = Boolean(adzuna.app_id && (adzuna.has_app_key || adzuna.app_key)) || adzuna.env_credentials;
+
+  return (
+    <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+            <MapPin className="w-4 h-4 text-indigo-600" /> Sources françaises — Adzuna
+          </h2>
+          <p className="text-xs text-slate-500 mt-1">
+            Offres d'emploi en France via l'API Adzuna (agrégateur). Un seul appel par exécution, au plus une fois
+            toutes les {adzuna.min_hours_between_runs} h.
+          </p>
+        </div>
+        <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 shrink-0">
+          <input
+            type="checkbox"
+            checked={adzuna.enabled}
+            onChange={(e) => update("enabled", e.target.checked)}
+            className="w-4 h-4 accent-indigo-600"
+          />
+          Activée
+        </label>
+      </div>
+
+      <div className="grid sm:grid-cols-3 gap-4">
+        <div>
+          <label className={labelClass}>Mots-clés de recherche (un par ligne)</label>
+          <textarea
+            rows={4}
+            value={keywordsText}
+            onChange={(e) => setKeywordsText(e.target.value)}
+            placeholder={"secrétaire\nassistante administrative\nassistante de direction"}
+            className={inputClass}
+          />
+          <p className={hintClass}>Adzuna renvoie les offres dont le texte contient l'un de ces mots.</p>
+        </div>
+        <div>
+          <label className={labelClass}>L'intitulé doit contenir (un par ligne)</label>
+          <textarea
+            rows={4}
+            value={requiredText}
+            onChange={(e) => setRequiredText(e.target.value)}
+            placeholder={"secrétaire\nassistant"}
+            className={inputClass}
+          />
+          <p className={hintClass}>Facultatif. Seules les offres dont l'intitulé contient l'un de ces mots sont gardées.</p>
+        </div>
+        <div>
+          <label className={labelClass}>Intitulés à exclure (un par ligne)</label>
+          <textarea
+            rows={4}
+            value={excludeText}
+            onChange={(e) => setExcludeText(e.target.value)}
+            placeholder={"assistant de vie\nauxiliaire\nmaternelle"}
+            className={inputClass}
+          />
+          <p className={hintClass}>Les offres dont l'intitulé contient l'un de ces mots sont ignorées.</p>
+        </div>
+      </div>
+
+      <div className="grid sm:grid-cols-3 gap-4">
+        <div className="sm:col-span-2">
+          <label className={labelClass}>Ville ou secteur</label>
+          <input
+            type="text"
+            value={adzuna.where}
+            onChange={(e) => update("where", e.target.value)}
+            placeholder="Segré"
+            className={inputClass}
+          />
+          <p className={hintClass}>Vide = toute la France.</p>
+        </div>
+        <div>
+          <label className={labelClass}>Rayon (km)</label>
+          <input
+            type="number"
+            min={0}
+            max={200}
+            value={adzuna.distance_km}
+            onChange={(e) => update("distance_km", Number(e.target.value))}
+            className={inputClass}
+          />
+        </div>
+      </div>
+
+      <div className="grid sm:grid-cols-3 gap-4">
+        <div>
+          <span className={labelClass}>Types de contrat</span>
+          <div className="mt-2 space-y-1.5">
+            {(Object.keys(CONTRACT_LABELS) as ContractType[]).map((c) => (
+              <label key={c} className="flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={adzuna.contract_types.includes(c)}
+                  onChange={() => toggleContract(c)}
+                  className="w-4 h-4 accent-indigo-600"
+                />
+                {CONTRACT_LABELS[c]}
+              </label>
+            ))}
+          </div>
+          <label className="flex items-center gap-2 text-sm text-slate-700 mt-3">
+            <input
+              type="checkbox"
+              checked={adzuna.full_time_only}
+              onChange={(e) => update("full_time_only", e.target.checked)}
+              className="w-4 h-4 accent-indigo-600"
+            />
+            Temps plein uniquement
+          </label>
+        </div>
+        <div>
+          <label className={labelClass}>Ancienneté max. (jours)</label>
+          <input
+            type="number"
+            min={1}
+            max={90}
+            value={adzuna.max_days_old}
+            onChange={(e) => update("max_days_old", Number(e.target.value))}
+            className={inputClass}
+          />
+          <label className={`${labelClass} mt-3`}>Offres par appel (max 50)</label>
+          <input
+            type="number"
+            min={1}
+            max={50}
+            value={adzuna.max_results}
+            onChange={(e) => update("max_results", Number(e.target.value))}
+            className={inputClass}
+          />
+        </div>
+        <div>
+          <label className={labelClass}>Délai min. entre deux appels (h)</label>
+          <input
+            type="number"
+            min={0}
+            max={168}
+            value={adzuna.min_hours_between_runs}
+            onChange={(e) => update("min_hours_between_runs", Number(e.target.value))}
+            className={inputClass}
+          />
+          <p className={hintClass}>
+            Dernier appel :{" "}
+            {adzuna.last_run_at ? new Date(adzuna.last_run_at).toLocaleString("fr-FR") : "jamais"}
+          </p>
+        </div>
+      </div>
+
+      <div className="grid sm:grid-cols-2 gap-4 pt-4 border-t border-slate-100">
+        <div>
+          <div className="flex items-center justify-between">
+            <label className={labelClass}>Adzuna App ID</label>
+            <a
+              href="https://developer.adzuna.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[11px] font-bold text-indigo-600 hover:underline inline-flex items-center gap-0.5"
+            >
+              developer.adzuna.com <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+          <input
+            type="text"
+            value={adzuna.app_id}
+            onChange={(e) => update("app_id", e.target.value)}
+            className={`${inputClass} font-mono`}
+          />
+        </div>
+        <div>
+          <label className={labelClass}>Adzuna App Key</label>
+          <input
+            type="password"
+            value={adzuna.app_key}
+            onChange={(e) => update("app_key", e.target.value)}
+            placeholder={adzuna.has_app_key ? "•••••••• (enregistrée — laisser vide pour la garder)" : ""}
+            autoComplete="off"
+            className={`${inputClass} font-mono`}
+          />
+        </div>
+        <p className={`${hintClass} sm:col-span-2`}>
+          {hasCredentials
+            ? adzuna.app_id || adzuna.has_app_key
+              ? "Identifiants Adzuna enregistrés : ils servent aussi aux workflows GitHub."
+              : "Identifiants trouvés dans .env.local (usage local uniquement). Enregistrez-les ici pour les workflows GitHub."
+            : "Aucun identifiant Adzuna : la source ne pourra pas tourner."}
+        </p>
+      </div>
+
+      <div className="flex items-center justify-between gap-3 pt-2">
+        <div className="text-xs">
+          {status && (
+            <span className={`inline-flex items-center gap-1.5 font-semibold ${status.ok ? "text-emerald-700" : "text-rose-700"}`}>
+              {status.ok ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
+              {status.message}
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={handleSave}
+          disabled={saving}
+          className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-lg transition flex items-center gap-2 disabled:opacity-50"
+        >
+          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+          Enregistrer les sources françaises
+        </button>
+      </div>
+    </section>
+  );
+}

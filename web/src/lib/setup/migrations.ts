@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { FR_MIGRATIONS } from "../fr/migrations";
 
 export interface Migration {
   id: string;
@@ -724,3 +725,6 @@ export async function tryAutoApplyMigrations(
   return { success: true, appliedCount };
 }
 
+
+// Fork: French sources migrations (kept in src/lib/fr/migrations.ts).
+ALL_MIGRATIONS.push(...FR_MIGRATIONS);

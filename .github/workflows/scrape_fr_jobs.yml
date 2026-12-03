@@ -1,0 +1,57 @@
+# Fork addition: French job sources (Adzuna for now), kept separate from upstream's
+# scrape_jobs.yml so upstream updates do not conflict with it.
+#
+# Configure in the app: Settings > Search > "Sources françaises".
+# The script itself skips the Adzuna call when the previous one is more recent than
+# "Délai min. entre deux appels", so running it more often does not waste quota.
+name: French Sources Scraper
+
+on:
+  schedule:
+    # Every day at 05:20 UTC (06:20 / 07:20 in France)
+    - cron: "20 5 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Ignore the minimum delay between two Adzuna calls"
+        type: boolean
+        default: false
+
+concurrency:
+  group: scrape-fr
+  cancel-in-progress: false
+
+jobs:
+  scrape-fr:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: "web/package-lock.json"
+
+      - name: Install dependencies
+        run: npm --prefix web install
+
+      - name: Apply pending database migrations
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npm run migrate
+
+      - name: Run French sources scraper
+        working-directory: web
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          # Optional fallback when the keys are not saved in the app settings
+          ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+          ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+        run: npx tsx scripts/scrape-fr.ts ${{ inputs.force && '--force' || '' }}

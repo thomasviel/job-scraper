@@ -1,0 +1,55 @@
+import { NextResponse } from "next/server";
+import { createSupabaseStaticClient } from "@/utils/supabase/server";
+import {
+  FrSourceSettings,
+  loadFrSourceSettings,
+  normalizeFrSourceSettings,
+  saveFrSourceSettings,
+} from "@/lib/fr/config";
+
+export const dynamic = "force-dynamic";
+
+/** The App Key is never sent back to the browser; only whether one is stored. */
+function toPublic(settings: FrSourceSettings) {
+  const { app_key, ...rest } = settings.adzuna;
+  return {
+    adzuna: {
+      ...rest,
+      app_key: "",
+      has_app_key: Boolean(app_key),
+      env_credentials: Boolean(process.env.ADZUNA_APP_ID && process.env.ADZUNA_APP_KEY),
+    },
+  };
+}
+
+export async function GET() {
+  try {
+    const supabase = createSupabaseStaticClient();
+    const settings = await loadFrSourceSettings(supabase);
+    return NextResponse.json(toPublic(settings));
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message || "Failed to load French sources settings." }, { status: 500 });
+  }
+}
+
+export async function POST(req: Request) {
+  try {
+    const body = await req.json();
+    const supabase = createSupabaseStaticClient();
+    const current = await loadFrSourceSettings(supabase);
+    const incoming = normalizeFrSourceSettings(body);
+
+    // Empty App Key field = keep the stored key. clear_app_key = remove it.
+    const appKey = body?.adzuna?.clear_app_key
+      ? ""
+      : incoming.adzuna.app_key || current.adzuna.app_key;
+
+    const saved = await saveFrSourceSettings(supabase, {
+      ...incoming,
+      adzuna: { ...incoming.adzuna, app_key: appKey, last_run_at: current.adzuna.last_run_at },
+    });
+    return NextResponse.json(toPublic(saved));
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message || "Failed to save French sources settings." }, { status: 500 });
+  }
+}
