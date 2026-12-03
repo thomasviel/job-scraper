@@ -24,6 +24,7 @@ export async function POST(req: Request) {
       llmRequestDelaySeconds,
       linkedinSearchQueries,
       linkedinLocation,
+      linkedinGeoId,
     } = body;
 
     // 1. Update app_settings in Supabase (Single Source of Truth)
@@ -50,7 +51,7 @@ export async function POST(req: Request) {
         updatePayload.careers_future_search_queries = linkedinSearchQueries;
       }
       if (linkedinLocation && typeof linkedinLocation === "string") {
-        const resolved = resolveGeoLocation(linkedinLocation);
+        const resolved = resolveGeoLocation(linkedinLocation, linkedinGeoId);
         updatePayload.linkedin_location = resolved.name;
         updatePayload.linkedin_geo_id = resolved.geoId;
       }

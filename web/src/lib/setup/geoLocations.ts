@@ -140,6 +140,22 @@ export const PRESET_GEO_LOCATIONS: GeoLocationItem[] = [
     aliases: ["china", "cn", "beijing", "shanghai", "shenzhen"],
   },
   {
+    name: "France",
+    country: "France",
+    geo_id: "105015875",
+    entity_type: "Country",
+    is_preset: true,
+    aliases: ["france", "fr"],
+  },
+  {
+    name: "Paris, Île-de-France, France",
+    country: "France",
+    geo_id: "106383538",
+    entity_type: "City",
+    is_preset: true,
+    aliases: ["paris"],
+  },
+  {
     name: "Worldwide / Remote",
     country: "Worldwide",
     geo_id: "92000000",
@@ -150,13 +166,51 @@ export const PRESET_GEO_LOCATIONS: GeoLocationItem[] = [
 ];
 
 /**
+ * Normalizes free-text location input for comparison: lowercase, accents stripped,
+ * punctuation collapsed to single spaces ("Dubai / UAE" -> "dubai uae", "Île-de-France" -> "ile de france").
+ */
+export function normalizeLocationText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/**
+ * Finds the preset a location string refers to. Matching is deliberately strict: the whole input,
+ * or its first comma-separated segment ("Dubai, UAE" -> "dubai"), must equal a preset name, country
+ * or alias. Substring matching is never used, because short aliases ("us", "au", "in", "ca") would
+ * otherwise hijack unrelated cities ("Toulouse" -> United States, "Bordeaux" -> Australia,
+ * "Saint-Étienne" -> India, "Caen" -> Canada).
+ */
+export function findPresetLocation(locationName: string): GeoLocationItem | undefined {
+  const full = normalizeLocationText(locationName);
+  if (!full) return undefined;
+  const firstSegment = normalizeLocationText(locationName.split(",")[0] || "");
+  const candidates = new Set([full, firstSegment].filter(Boolean));
+
+  const keysOf = (p: GeoLocationItem) =>
+    [p.name, p.country, ...(p.aliases || [])].map(normalizeLocationText);
+
+  // The full input wins over its first segment, so "Paris, France" never resolves to "France".
+  return (
+    PRESET_GEO_LOCATIONS.find((p) => keysOf(p).includes(full)) ||
+    PRESET_GEO_LOCATIONS.find((p) => keysOf(p).some((k) => candidates.has(k)))
+  );
+}
+
+/**
  * Resolves a given location string and optional existing Geo ID against known presets and aliases.
  *
- * Critical Safety Rules:
- * 1. Matches aliases like "Dubai / UAE", "UAE", "Dubai", "US", "UK" directly to canonical preset & Geo ID.
- * 2. If the location is non-Singapore, but the existing Geo ID is Singapore's default (102454443),
- *    the stale Singapore Geo ID is discarded to prevent LinkedIn's guest API from incorrectly scoping
- *    the query to Singapore.
+ * Rules:
+ * 1. An exact preset match (name, country or alias, accent/punctuation-insensitive) wins.
+ * 2. Otherwise an explicit Geo ID (e.g. picked from LinkedIn's location search) is kept as-is.
+ * 3. The stale Singapore default Geo ID (102454443) is discarded for non-Singapore locations so
+ *    LinkedIn's guest API does not scope the query to Singapore.
+ * 4. Unknown locations without a Geo ID keep their name and an empty Geo ID: LinkedIn then searches
+ *    by the location text alone.
  */
 export function resolveGeoLocation(
   locationName?: string | null,
@@ -167,49 +221,24 @@ export function resolveGeoLocation(
   }
 
   const trimmed = locationName.trim();
-  const lower = trimmed.toLowerCase();
-
-  // 1. Exact match on preset name or country
-  const directMatch = PRESET_GEO_LOCATIONS.find(
-    (p) => p.name.toLowerCase() === lower || p.country.toLowerCase() === lower
-  );
-  if (directMatch) {
-    return { name: directMatch.name, geoId: directMatch.geo_id, isPreset: true };
-  }
-
-  // 2. Alias match (e.g. "Dubai / UAE", "UAE", "Dubai", "UK", "US")
-  const aliasMatch = PRESET_GEO_LOCATIONS.find(
-    (p) =>
-      p.aliases &&
-      p.aliases.some((a) => {
-        const aLow = a.toLowerCase();
-        return aLow === lower || lower === aLow.replace(/\s*\/\s*/g, " ") || lower.includes(aLow) || aLow.includes(lower);
-      })
-  );
-  if (aliasMatch) {
-    return { name: aliasMatch.name, geoId: aliasMatch.geo_id, isPreset: true };
-  }
-
-  // 3. Substring match against preset name or country
-  const subMatch = PRESET_GEO_LOCATIONS.find(
-    (p) => lower.includes(p.name.toLowerCase()) || p.name.toLowerCase().includes(lower)
-  );
-  if (subMatch) {
-    return { name: subMatch.name, geoId: subMatch.geo_id, isPreset: true };
-  }
-
-  // 4. Custom Location Handling
-  const isSingapore = lower.includes("singapore") || lower === "sg";
   const strGeoId = existingGeoId !== undefined && existingGeoId !== null ? String(existingGeoId).trim() : "";
 
-  // Guard against stale Singapore Geo ID when location is non-Singapore
+  // A Geo ID that already belongs to a preset is canonicalized to that preset.
+  const presetById = strGeoId ? PRESET_GEO_LOCATIONS.find((p) => p.geo_id === strGeoId) : undefined;
+  const preset = findPresetLocation(trimmed);
+
+  if (preset && (!strGeoId || strGeoId === preset.geo_id || strGeoId === "102454443")) {
+    return { name: preset.name, geoId: preset.geo_id, isPreset: true };
+  }
+
+  const isSingapore = normalizeLocationText(trimmed).split(" ").includes("singapore") || normalizeLocationText(trimmed) === "sg";
   if (!isSingapore && strGeoId === "102454443") {
     return { name: trimmed, geoId: "", isPreset: false };
   }
 
-  return {
-    name: trimmed,
-    geoId: strGeoId,
-    isPreset: false,
-  };
+  if (strGeoId) {
+    return { name: trimmed, geoId: strGeoId, isPreset: Boolean(presetById && presetById.name === trimmed) };
+  }
+
+  return { name: trimmed, geoId: "", isPreset: false };
 }

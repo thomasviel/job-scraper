@@ -70,7 +70,7 @@ export async function POST(req: Request) {
         {
           name: name.trim(),
           country: (country || name).trim(),
-          geo_id: geo_id.trim(),
+          geo_id: finalGeoId,
           entity_type: entity_type.trim(),
           is_preset: false,
         },
@@ -86,7 +86,7 @@ export async function POST(req: Request) {
         location: {
           name,
           country: country || name,
-          geo_id,
+          geo_id: finalGeoId,
           entity_type: "Custom",
           is_preset: false,
         },

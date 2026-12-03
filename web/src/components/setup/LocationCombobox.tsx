@@ -12,7 +12,7 @@ import {
   Loader2,
   ExternalLink,
 } from "lucide-react";
-import { GeoLocationItem, resolveGeoLocation } from "@/lib/setup/geoLocations";
+import { GeoLocationItem, normalizeLocationText, resolveGeoLocation } from "@/lib/setup/geoLocations";
 
 interface LocationComboboxProps {
   locations: GeoLocationItem[];
@@ -38,6 +38,10 @@ export function LocationCombobox({
   const [isSavingCustom, setIsSavingCustom] = useState(false);
   const [customError, setCustomError] = useState<string | null>(null);
 
+  // Live suggestions from LinkedIn's public location search (any city, region or country)
+  const [remoteResults, setRemoteResults] = useState<GeoLocationItem[]>([]);
+  const [isSearchingRemote, setIsSearchingRemote] = useState(false);
+
   // Sync external locations prop if updated
   useEffect(() => {
     if (initialLocations && initialLocations.length > 0) {
@@ -50,22 +54,85 @@ export function LocationCombobox({
     }
   }, [initialLocations]);
 
-  // Filtered locations based on search query
-  const query = searchQuery.trim().toLowerCase();
+  // Filtered locations based on search query. Matching is prefix-based on whole words so that a
+  // typed city never pulls in an unrelated preset through a short alias ("Toulouse" contains "us").
+  const query = normalizeLocationText(searchQuery);
+  const startsAWord = (text: string) => {
+    const norm = normalizeLocationText(text);
+    return norm.startsWith(query) || norm.includes(` ${query}`);
+  };
   const filtered = locations.filter((loc) => {
     if (!query) return true;
-    const nameMatch = loc.name.toLowerCase().includes(query);
-    const countryMatch = loc.country.toLowerCase().includes(query);
-    const typeMatch = Boolean(loc.entity_type && loc.entity_type.toLowerCase().includes(query));
+    const nameMatch = startsAWord(loc.name);
+    const countryMatch = startsAWord(loc.country);
     const aliasMatch = Boolean(
-      loc.aliases &&
-        loc.aliases.some((a) => {
-          const aLow = a.toLowerCase();
-          return aLow === query || aLow.includes(query) || query.includes(aLow);
-        })
+      loc.aliases && loc.aliases.some((a) => normalizeLocationText(a).startsWith(query))
     );
-    return nameMatch || countryMatch || typeMatch || aliasMatch;
+    return nameMatch || countryMatch || aliasMatch;
   });
+
+  // LinkedIn suggestions not already listed among presets/saved locations
+  const knownGeoIds = new Set(filtered.map((l) => l.geo_id));
+  const remoteSuggestions = remoteResults.filter((l) => !knownGeoIds.has(l.geo_id));
+
+  // Debounced LinkedIn location search
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!isOpen || q.length < 2) {
+      setRemoteResults([]);
+      setIsSearchingRemote(false);
+      return;
+    }
+    const controller = new AbortController();
+    setIsSearchingRemote(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/setup/locations/search?q=${encodeURIComponent(q)}`, {
+          signal: controller.signal,
+        });
+        const data = await res.json();
+        setRemoteResults(Array.isArray(data.locations) ? data.locations : []);
+      } catch {
+        if (!controller.signal.aborted) setRemoteResults([]);
+      } finally {
+        if (!controller.signal.aborted) setIsSearchingRemote(false);
+      }
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchQuery, isOpen]);
+
+  // Picks a LinkedIn suggestion: select it immediately and remember it in the saved locations table.
+  const handleSelectRemote = (loc: GeoLocationItem) => {
+    setLocations((prev) => [loc, ...prev.filter((l) => l.geo_id !== loc.geo_id)]);
+    handleSelect(loc);
+    fetch("/api/setup/locations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: loc.name,
+        country: loc.country,
+        geo_id: loc.geo_id,
+        entity_type: loc.entity_type || "LinkedIn",
+      }),
+    }).catch(() => {
+      /* selection already applied; persisting is best-effort */
+    });
+  };
+
+  // Commits whatever the user typed: first preset match, else first LinkedIn match, else the raw text.
+  const commitTypedLocation = () => {
+    if (filtered.length > 0) {
+      handleSelect(filtered[0]);
+    } else if (remoteSuggestions.length > 0) {
+      handleSelectRemote(remoteSuggestions[0]);
+    } else {
+      const resolved = resolveGeoLocation(searchQuery.trim());
+      onSelect({ name: resolved.name, geoId: resolved.geoId });
+    }
+  };
 
   const handleSelect = (loc: GeoLocationItem) => {
     onSelect({ name: loc.name, geoId: loc.geo_id });
@@ -81,12 +148,7 @@ export function LocationCombobox({
         if (searchQuery.trim()) {
           // If the user typed a location but didn't click an item before advancing/clicking outside,
           // automatically resolve and commit the typed location instead of reverting to default.
-          if (filtered.length > 0) {
-            handleSelect(filtered[0]);
-          } else {
-            const resolved = resolveGeoLocation(searchQuery.trim());
-            onSelect({ name: resolved.name, geoId: resolved.geoId });
-          }
+          commitTypedLocation();
         }
         setIsOpen(false);
         setIsAddingCustom(false);
@@ -98,16 +160,13 @@ export function LocationCombobox({
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
     };
-  }, [searchQuery, filtered]);
+  }, [searchQuery, filtered, remoteSuggestions]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      if (filtered.length > 0) {
-        handleSelect(filtered[0]);
-      } else if (searchQuery.trim()) {
-        const resolved = resolveGeoLocation(searchQuery.trim());
-        onSelect({ name: resolved.name, geoId: resolved.geoId });
+      if (searchQuery.trim()) {
+        commitTypedLocation();
         setIsOpen(false);
         setIsAddingCustom(false);
         setSearchQuery("");
@@ -140,6 +199,15 @@ export function LocationCombobox({
       if (resolved.geoId) {
         trimmedGeoId = resolved.geoId;
       }
+    }
+
+    if (!trimmedGeoId) {
+      // No Geo ID: LinkedIn searches by the location text alone. Nothing to persist (geo_id is the key).
+      onSelect({ name: trimmedName, geoId: "" });
+      setIsOpen(false);
+      setIsAddingCustom(false);
+      setSearchQuery("");
+      return;
     }
 
     setIsSavingCustom(true);
@@ -279,8 +347,39 @@ export function LocationCombobox({
                   );
                 })
               ) : (
-                <div className="p-3 text-center text-xs text-slate-500">
-                  No matching presets found.
+                !query || (remoteSuggestions.length === 0 && !isSearchingRemote) ? (
+                  <div className="p-3 text-center text-xs text-slate-500">
+                    No matching locations found.
+                  </div>
+                ) : null
+              )}
+
+              {/* LinkedIn location search results */}
+              {query && (remoteSuggestions.length > 0 || isSearchingRemote) && (
+                <div className="pt-1">
+                  <div className="px-3.5 pt-2 pb-1 text-[10px] font-bold uppercase text-slate-400 flex items-center gap-1.5">
+                    <Search className="w-3 h-3" />
+                    <span>LinkedIn locations</span>
+                    {isSearchingRemote && <Loader2 className="w-3 h-3 animate-spin" />}
+                  </div>
+                  {remoteSuggestions.map((loc) => (
+                    <button
+                      key={`remote-${loc.geo_id}`}
+                      type="button"
+                      onClick={() => handleSelectRemote(loc)}
+                      className="w-full text-left px-3.5 py-2.5 rounded-lg flex items-center gap-2.5 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition"
+                    >
+                      <div className="w-6 h-6 rounded-md bg-slate-100 flex items-center justify-center shrink-0">
+                        <MapPin className="w-3.5 h-3.5 text-indigo-600" />
+                      </div>
+                      <div className="truncate">
+                        <span className="font-semibold block truncate">{loc.name}</span>
+                        <span className="text-[10px] text-slate-400 block truncate font-mono">
+                          Geo ID: {loc.geo_id}
+                        </span>
+                      </div>
+                    </button>
+                  ))}
                 </div>
               )}
 
@@ -340,7 +439,7 @@ export function LocationCombobox({
                 <div>
                   <div className="flex items-center justify-between">
                     <label className="block text-[11px] font-bold text-slate-700 uppercase">
-                      LinkedIn Geo ID
+                      LinkedIn Geo ID (optional)
                     </label>
                     <a
                       href={`https://www.linkedin.com/jobs/search/?keywords=developer&location=${encodeURIComponent(
@@ -362,7 +461,7 @@ export function LocationCombobox({
                     className="w-full mt-1 px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900"
                   />
                   <p className="text-[10px] text-slate-500 mt-1">
-                    Copy the numeric value after <code>geoId=</code> in your LinkedIn search URL.
+                    Optional. Copy the numeric value after <code>geoId=</code> in your LinkedIn search URL, or leave empty to search by name.
                   </p>
                 </div>
               </div>
@@ -377,7 +476,7 @@ export function LocationCombobox({
                 </button>
                 <button
                   type="button"
-                  disabled={isSavingCustom || !customName.trim() || !customGeoId.trim()}
+                  disabled={isSavingCustom || !customName.trim()}
                   onClick={handleSaveCustomLocation}
                   className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition flex items-center gap-1.5 disabled:opacity-50"
                 >
