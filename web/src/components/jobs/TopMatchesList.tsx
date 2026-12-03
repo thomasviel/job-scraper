@@ -681,7 +681,7 @@ export default function TopMatchesList({
   })();
 
   return (
-    <div className="flex flex-col lg:flex-row h-[calc(100vh-13.5rem)] min-h-[620px] bg-white border border-zinc-200/90 rounded-2xl shadow-xs overflow-hidden">
+    <div className="flex flex-col lg:flex-row lg:h-[calc(100vh-13.5rem)] lg:min-h-[620px] bg-white border border-zinc-200/90 rounded-2xl shadow-xs overflow-hidden">
       {/* Left Column: Job List Feed */}
       <div className="w-full lg:w-[380px] xl:w-[420px] flex-shrink-0 border-b lg:border-b-0 lg:border-r border-zinc-200/80 flex flex-col bg-zinc-50/50">
         <div className="px-4 py-3 border-b border-zinc-200/70 bg-white flex items-center justify-between gap-3">
