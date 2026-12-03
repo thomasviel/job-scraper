@@ -1,6 +1,7 @@
 import { ScrapedJob } from "./types";
 import { convertHtmlToMarkdown } from "./html-to-markdown";
 import { ExistingJobsCache, isDuplicateJob } from "./supabase-utils";
+import { isEuropeCompatibleLocation } from "@/lib/fr/remoteRegion";
 
 interface RemoteOkItem {
   id?: string | number;
@@ -160,6 +161,9 @@ export async function fetchRemoteOkJobs(
 
       const jobId = `remoteok_${item.id}`;
       if (isDuplicateJob(jobId, company, title, dedupCache)) continue;
+
+      // Fork: only jobs that can be held from Europe (src/lib/fr/remoteRegion.ts)
+      if (!isEuropeCompatibleLocation(item.location)) continue;
 
       // Filter out non-tech jobs
       if (NON_TECH_REGEX.test(title)) continue;
