@@ -1,8 +1,12 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Loader2, MapPin, Save, CheckCircle2, AlertTriangle, ExternalLink, Globe2 } from "lucide-react";
-import { DEFAULT_REMOTE_ALLOWED_LOCATIONS } from "@/lib/fr/config";
+import { Loader2, MapPin, Save, CheckCircle2, AlertTriangle, ExternalLink, Globe2, Ban } from "lucide-react";
+import {
+  DEFAULT_EXCLUDED_COMPANIES,
+  DEFAULT_EXCLUDED_DESCRIPTION_WORDS,
+  DEFAULT_REMOTE_ALLOWED_LOCATIONS,
+} from "@/lib/fr/config";
 
 type ContractType = "permanent" | "contract" | "unknown";
 
@@ -29,6 +33,12 @@ interface RemoteSettings {
   filter_enabled: boolean;
   allowed_locations: string[];
   keep_worldwide: boolean;
+}
+
+interface CompanySettings {
+  enabled: boolean;
+  excluded_companies: string[];
+  excluded_description_words: string[];
 }
 
 const CONTRACT_LABELS: Record<ContractType, string> = {
@@ -59,11 +69,19 @@ export function FrenchSourcesSettings() {
   const [excludeText, setExcludeText] = useState("");
   const [remote, setRemote] = useState<RemoteSettings | null>(null);
   const [remoteText, setRemoteText] = useState("");
+  const [companies, setCompanies] = useState<CompanySettings | null>(null);
+  const [companiesText, setCompaniesText] = useState("");
+  const [esnWordsText, setEsnWordsText] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
 
-  const applyLoaded = (a: AdzunaPublic, r?: RemoteSettings) => {
+  const applyLoaded = (a: AdzunaPublic, r?: RemoteSettings, c?: CompanySettings) => {
+    if (c) {
+      setCompanies(c);
+      setCompaniesText(c.excluded_companies.join(", "));
+      setEsnWordsText(c.excluded_description_words.join(", "));
+    }
     if (r) {
       setRemote(r);
       setRemoteText(r.allowed_locations.join(", "));
@@ -79,7 +97,7 @@ export function FrenchSourcesSettings() {
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Erreur de chargement");
-        applyLoaded(data.adzuna, data.remote);
+        applyLoaded(data.adzuna, data.remote, data.companies);
       })
       .catch((err) => setStatus({ ok: false, message: err.message }))
       .finally(() => setLoading(false));
@@ -109,11 +127,20 @@ export function FrenchSourcesSettings() {
             required_title_words: toList(requiredText),
             exclude_title_words: toList(excludeText), },
           ...(remote ? { remote: { ...remote, allowed_locations: toList(remoteText) } } : {}),
+          ...(companies
+            ? {
+                companies: {
+                  ...companies,
+                  excluded_companies: toList(companiesText),
+                  excluded_description_words: toList(esnWordsText),
+                },
+              }
+            : {}),
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erreur d'enregistrement");
-      applyLoaded(data.adzuna, data.remote);
+      applyLoaded(data.adzuna, data.remote, data.companies);
       setStatus({ ok: true, message: "Sources françaises enregistrées." });
     } catch (err: any) {
       setStatus({ ok: false, message: err.message });
@@ -326,6 +353,74 @@ export function FrenchSourcesSettings() {
             : "Aucun identifiant Adzuna : la source ne pourra pas tourner."}
         </p>
       </div>
+
+      {companies && (
+        <div className="pt-4 border-t border-slate-100 space-y-3">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Ban className="w-4 h-4 text-indigo-600" /> Entreprises exclues (ESN, cabinets de conseil)
+              </h3>
+              <p className={hintClass}>
+                S'applique à toutes les sources (LinkedIn, Adzuna, RemoteOK, sites carrière). Les offres concernées sont
+                enregistrées comme « Pas intéressé » : elles n'apparaissent pas, ne sont pas notées par l'IA et ne sont
+                pas recollectées.
+              </p>
+            </div>
+            <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 shrink-0">
+              <input
+                type="checkbox"
+                checked={companies.enabled}
+                onChange={(e) => setCompanies({ ...companies, enabled: e.target.checked })}
+                className="w-4 h-4 accent-indigo-600"
+              />
+              Activé
+            </label>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label className={labelClass}>Entreprises (nom de l'entreprise)</label>
+              <textarea
+                rows={4}
+                value={companiesText}
+                onChange={(e) => setCompaniesText(e.target.value)}
+                disabled={!companies.enabled}
+                className={`${inputClass} disabled:bg-slate-50 disabled:text-slate-400`}
+              />
+              <button
+                type="button"
+                disabled={!companies.enabled}
+                onClick={() => setCompaniesText(DEFAULT_EXCLUDED_COMPANIES.join(", "))}
+                className="mt-1 text-xs font-bold text-indigo-600 hover:underline disabled:text-slate-400 disabled:no-underline"
+              >
+                Remettre la liste d'ESN par défaut
+              </button>
+            </div>
+            <div>
+              <label className={labelClass}>Mots dans la description de l'offre</label>
+              <textarea
+                rows={4}
+                value={esnWordsText}
+                onChange={(e) => setEsnWordsText(e.target.value)}
+                disabled={!companies.enabled}
+                className={`${inputClass} disabled:bg-slate-50 disabled:text-slate-400`}
+              />
+              <button
+                type="button"
+                disabled={!companies.enabled}
+                onClick={() => setEsnWordsText(DEFAULT_EXCLUDED_DESCRIPTION_WORDS.join(", "))}
+                className="mt-1 text-xs font-bold text-indigo-600 hover:underline disabled:text-slate-400 disabled:no-underline"
+              >
+                Remettre les mots par défaut
+              </button>
+            </div>
+          </div>
+          <p className={hintClass}>
+            Mots entiers, sans tenir compte des majuscules ni des accents, séparés par des virgules. Sans effet sur les
+            offres déjà collectées.
+          </p>
+        </div>
+      )}
 
       {remote && (
         <div className="pt-4 border-t border-slate-100 space-y-3">

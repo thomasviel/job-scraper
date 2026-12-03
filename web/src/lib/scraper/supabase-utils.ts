@@ -2,6 +2,7 @@ import { SupabaseClient } from "@supabase/supabase-js";
 import { ScrapedJob, LinkedInConfig, CareersFutureConfig } from "./types";
 import { DreamJobProfile, Resume, SearchLocation } from "@/types";
 import { resolveGeoLocation } from "../setup/geoLocations";
+import { hideExcludedCompanyJobs } from "@/lib/fr/companyFilter";
 
 export interface LoadedScraperSettings {
   scrapingSources: string[];
@@ -337,6 +338,9 @@ export async function saveJobsToSupabase(
       console.error("✗ Error saving jobs to Supabase:", error.message);
       return 0;
     }
+
+    // Fork: hide jobs from excluded companies, e.g. ESN (src/lib/fr/companyFilter.ts)
+    if (Array.isArray(data)) await hideExcludedCompanyJobs(supabase, data.map((d) => String(d.job_id)), validJobs);
 
     const savedCount = Array.isArray(data) ? data.length : validJobs.length;
     const skippedCount = validJobs.length - savedCount;

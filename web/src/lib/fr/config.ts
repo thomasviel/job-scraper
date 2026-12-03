@@ -45,10 +45,34 @@ export interface RemoteLocationSettings {
   keep_worldwide: boolean;
 }
 
+/** Jobs from these companies (e.g. ESN / IT consulting firms) are saved as "not interested". Applies to every source. */
+export interface CompanyExclusionSettings {
+  enabled: boolean;
+  /** Matched against the company name, whole words, case/accent-insensitive. */
+  excluded_companies: string[];
+  /** Matched against the job description, whole words: catches firms missing from the list. */
+  excluded_description_words: string[];
+}
+
 export interface FrSourceSettings {
   adzuna: AdzunaSettings;
   remote: RemoteLocationSettings;
+  companies: CompanyExclusionSettings;
 }
+
+/** Main ESN / IT and engineering consulting firms in France (editable in the settings). */
+export const DEFAULT_EXCLUDED_COMPANIES: string[] = [
+  "Accenture", "Akkodis", "Akka", "Alten", "Altran", "Amaris", "Apside", "Astek", "Atos", "Aubay",
+  "Ausy", "Avanade", "Capgemini", "Cat-Amania", "CGI", "CS Group", "Davidson", "Devoteam", "Eviden",
+  "Expleo", "Extia", "Infotel", "Inetum", "Ippon", "Klee", "Magellan Partners", "Modis", "Neosoft",
+  "Octo Technology", "Onepoint", "Randstad Digital", "Scalian", "Segula", "SII", "Smile",
+  "Sogeti", "Sopra Steria", "Sully Group", "Sword", "Talan", "Viveris", "Wavestone", "Zenika",
+];
+
+export const DEFAULT_EXCLUDED_DESCRIPTION_WORDS: string[] = [
+  "ESN", "SSII", "entreprise de services du numérique", "entreprise de services numériques",
+  "société de services du numérique", "société de services numériques",
+];
 
 /** Default allowed locations for remote jobs: Europe (regions, countries, major cities). */
 export const DEFAULT_REMOTE_ALLOWED_LOCATIONS: string[] = [
@@ -89,6 +113,11 @@ export const DEFAULT_FR_SOURCE_SETTINGS: FrSourceSettings = {
     filter_enabled: true,
     allowed_locations: DEFAULT_REMOTE_ALLOWED_LOCATIONS,
     keep_worldwide: true,
+  },
+  companies: {
+    enabled: false,
+    excluded_companies: DEFAULT_EXCLUDED_COMPANIES,
+    excluded_description_words: DEFAULT_EXCLUDED_DESCRIPTION_WORDS,
   },
 };
 
@@ -132,6 +161,21 @@ export function normalizeFrSourceSettings(raw: unknown): FrSourceSettings {
       last_run_at: typeof a.last_run_at === "string" ? a.last_run_at : null,
     },
     remote: normalizeRemoteSettings((raw as any)?.remote),
+    companies: normalizeCompanySettings((raw as any)?.companies),
+  };
+}
+
+function normalizeCompanySettings(raw: unknown): CompanyExclusionSettings {
+  const d = DEFAULT_FR_SOURCE_SETTINGS.companies;
+  const c = (raw ?? {}) as Partial<CompanyExclusionSettings>;
+  return {
+    enabled: Boolean(c.enabled),
+    excluded_companies:
+      c.excluded_companies === undefined ? d.excluded_companies : cleanList(c.excluded_companies, 300),
+    excluded_description_words:
+      c.excluded_description_words === undefined
+        ? d.excluded_description_words
+        : cleanList(c.excluded_description_words, 100),
   };
 }
 

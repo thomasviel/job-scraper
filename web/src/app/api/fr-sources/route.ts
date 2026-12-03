@@ -20,6 +20,7 @@ function toPublic(settings: FrSourceSettings) {
       env_credentials: Boolean(process.env.ADZUNA_APP_ID && process.env.ADZUNA_APP_KEY),
     },
     remote: settings.remote,
+    companies: settings.companies,
   };
 }
 
@@ -50,6 +51,7 @@ export async function POST(req: Request) {
       adzuna: { ...incoming.adzuna, app_key: appKey, last_run_at: current.adzuna.last_run_at },
       // A request without "remote" (older client) keeps the stored remote settings.
       remote: body?.remote === undefined ? current.remote : incoming.remote,
+      companies: body?.companies === undefined ? current.companies : incoming.companies,
     });
     return NextResponse.json(toPublic(saved));
   } catch (err: any) {
