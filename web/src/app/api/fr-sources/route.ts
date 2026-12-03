@@ -19,6 +19,7 @@ function toPublic(settings: FrSourceSettings) {
       has_app_key: Boolean(app_key),
       env_credentials: Boolean(process.env.ADZUNA_APP_ID && process.env.ADZUNA_APP_KEY),
     },
+    remote: settings.remote,
   };
 }
 
@@ -47,6 +48,8 @@ export async function POST(req: Request) {
     const saved = await saveFrSourceSettings(supabase, {
       ...incoming,
       adzuna: { ...incoming.adzuna, app_key: appKey, last_run_at: current.adzuna.last_run_at },
+      // A request without "remote" (older client) keeps the stored remote settings.
+      remote: body?.remote === undefined ? current.remote : incoming.remote,
     });
     return NextResponse.json(toPublic(saved));
   } catch (err: any) {

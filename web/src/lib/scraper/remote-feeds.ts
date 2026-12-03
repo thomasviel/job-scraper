@@ -1,7 +1,7 @@
 import { ScrapedJob } from "./types";
 import { convertHtmlToMarkdown } from "./html-to-markdown";
 import { ExistingJobsCache, isDuplicateJob } from "./supabase-utils";
-import { isEuropeCompatibleLocation } from "@/lib/fr/remoteRegion";
+import { loadRemoteLocationFilter } from "@/lib/fr/remoteRegion";
 
 interface RemoteOkItem {
   id?: string | number;
@@ -143,6 +143,7 @@ export async function fetchRemoteOkJobs(
     }
 
     const rawJobs = Array.from(itemsMap.values());
+    const isAllowedLocation = await loadRemoteLocationFilter(); // Fork: allowed regions setting
     if (rawJobs.length === 0) {
       console.warn("[RemoteOK] No candidate jobs retrieved from RemoteOK API.");
       return [];
@@ -162,8 +163,8 @@ export async function fetchRemoteOkJobs(
       const jobId = `remoteok_${item.id}`;
       if (isDuplicateJob(jobId, company, title, dedupCache)) continue;
 
-      // Fork: only jobs that can be held from Europe (src/lib/fr/remoteRegion.ts)
-      if (!isEuropeCompatibleLocation(item.location)) continue;
+      // Fork: location filter from the settings (src/lib/fr/remoteRegion.ts)
+      if (!isAllowedLocation(item.location)) continue;
 
       // Filter out non-tech jobs
       if (NON_TECH_REGEX.test(title)) continue;

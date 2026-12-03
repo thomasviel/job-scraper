@@ -35,9 +35,38 @@ export interface AdzunaSettings {
   last_run_at?: string | null;
 }
 
+/** Location filter applied to remote job feeds (RemoteOK), which have no region filter of their own. */
+export interface RemoteLocationSettings {
+  /** false = keep remote jobs from every country. */
+  filter_enabled: boolean;
+  /** A job is kept when its location contains one of these (case/accent-insensitive). */
+  allowed_locations: string[];
+  /** Also keep jobs whose location says worldwide / anywhere / global. */
+  keep_worldwide: boolean;
+}
+
 export interface FrSourceSettings {
   adzuna: AdzunaSettings;
+  remote: RemoteLocationSettings;
 }
+
+/** Default allowed locations for remote jobs: Europe (regions, countries, major cities). */
+export const DEFAULT_REMOTE_ALLOWED_LOCATIONS: string[] = [
+  "Europe", "EU", "EEA", "EMEA", "CET", "CEST",
+  "France", "Germany", "Deutschland", "Spain", "España", "Portugal", "Italy", "Belgium",
+  "Netherlands", "Luxembourg", "Switzerland", "Suisse", "Austria", "Ireland", "United Kingdom",
+  "UK", "England", "Scotland", "Wales", "Denmark", "Sweden", "Sverige", "Norway", "Finland",
+  "Iceland", "Poland", "Czech", "Czechia", "Slovakia", "Hungary", "Romania", "Bulgaria",
+  "Greece", "Croatia", "Slovenia", "Serbia", "Estonia", "Latvia", "Lithuania", "Ukraine",
+  "Malta", "Cyprus", "Monaco", "Andorra",
+  "Paris", "Toulouse", "Lyon", "Marseille", "Bordeaux", "Nantes", "Lille", "Montpellier",
+  "Nice", "Rennes", "Strasbourg", "Grenoble", "London", "Manchester", "Edinburgh", "Dublin",
+  "Berlin", "Munich", "München", "Hamburg", "Frankfurt", "Cologne", "Amsterdam", "Rotterdam",
+  "Brussels", "Bruxelles", "Madrid", "Barcelona", "Valencia", "Lisbon", "Lisboa", "Porto",
+  "Milan", "Milano", "Rome", "Roma", "Zurich", "Geneva", "Genève", "Lausanne", "Basel",
+  "Vienna", "Wien", "Prague", "Warsaw", "Krakow", "Wroclaw", "Budapest", "Bucharest", "Sofia",
+  "Athens", "Copenhagen", "Stockholm", "Oslo", "Helsinki", "Tallinn", "Riga", "Vilnius",
+];
 
 export const DEFAULT_FR_SOURCE_SETTINGS: FrSourceSettings = {
   adzuna: {
@@ -56,15 +85,20 @@ export const DEFAULT_FR_SOURCE_SETTINGS: FrSourceSettings = {
     min_hours_between_runs: 20,
     last_run_at: null,
   },
+  remote: {
+    filter_enabled: true,
+    allowed_locations: DEFAULT_REMOTE_ALLOWED_LOCATIONS,
+    keep_worldwide: true,
+  },
 };
 
 const SETTINGS_ROW_ID = 1;
 
-function cleanList(value: unknown): string[] {
+function cleanList(value: unknown, max = 50): string[] {
   if (!Array.isArray(value)) return [];
   return Array.from(
     new Set(value.map((v) => String(v ?? "").trim()).filter((v) => v.length > 0))
-  ).slice(0, 50);
+  ).slice(0, max);
 }
 
 function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
@@ -97,6 +131,18 @@ export function normalizeFrSourceSettings(raw: unknown): FrSourceSettings {
       min_hours_between_runs: clampNumber(a.min_hours_between_runs, 0, 168, d.min_hours_between_runs),
       last_run_at: typeof a.last_run_at === "string" ? a.last_run_at : null,
     },
+    remote: normalizeRemoteSettings((raw as any)?.remote),
+  };
+}
+
+function normalizeRemoteSettings(raw: unknown): RemoteLocationSettings {
+  const d = DEFAULT_FR_SOURCE_SETTINGS.remote;
+  const r = (raw ?? {}) as Partial<RemoteLocationSettings>;
+  return {
+    filter_enabled: r.filter_enabled === undefined ? d.filter_enabled : Boolean(r.filter_enabled),
+    allowed_locations:
+      r.allowed_locations === undefined ? d.allowed_locations : cleanList(r.allowed_locations, 300),
+    keep_worldwide: r.keep_worldwide === undefined ? d.keep_worldwide : Boolean(r.keep_worldwide),
   };
 }
 

@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Loader2, MapPin, Save, CheckCircle2, AlertTriangle, ExternalLink } from "lucide-react";
+import { Loader2, MapPin, Save, CheckCircle2, AlertTriangle, ExternalLink, Globe2 } from "lucide-react";
+import { DEFAULT_REMOTE_ALLOWED_LOCATIONS } from "@/lib/fr/config";
 
 type ContractType = "permanent" | "contract" | "unknown";
 
@@ -22,6 +23,12 @@ interface AdzunaPublic {
   max_results: number;
   min_hours_between_runs: number;
   last_run_at?: string | null;
+}
+
+interface RemoteSettings {
+  filter_enabled: boolean;
+  allowed_locations: string[];
+  keep_worldwide: boolean;
 }
 
 const CONTRACT_LABELS: Record<ContractType, string> = {
@@ -50,11 +57,17 @@ export function FrenchSourcesSettings() {
   const [keywordsText, setKeywordsText] = useState("");
   const [requiredText, setRequiredText] = useState("");
   const [excludeText, setExcludeText] = useState("");
+  const [remote, setRemote] = useState<RemoteSettings | null>(null);
+  const [remoteText, setRemoteText] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
 
-  const applyLoaded = (a: AdzunaPublic) => {
+  const applyLoaded = (a: AdzunaPublic, r?: RemoteSettings) => {
+    if (r) {
+      setRemote(r);
+      setRemoteText(r.allowed_locations.join(", "));
+    }
     setAdzuna(a);
     setKeywordsText(a.keywords.join("\n"));
     setRequiredText(a.required_title_words.join("\n"));
@@ -66,7 +79,7 @@ export function FrenchSourcesSettings() {
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Erreur de chargement");
-        applyLoaded(data.adzuna);
+        applyLoaded(data.adzuna, data.remote);
       })
       .catch((err) => setStatus({ ok: false, message: err.message }))
       .finally(() => setLoading(false));
@@ -95,11 +108,12 @@ export function FrenchSourcesSettings() {
           adzuna: { ...adzuna, keywords: toList(keywordsText),
             required_title_words: toList(requiredText),
             exclude_title_words: toList(excludeText), },
+          ...(remote ? { remote: { ...remote, allowed_locations: toList(remoteText) } } : {}),
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erreur d'enregistrement");
-      applyLoaded(data.adzuna);
+      applyLoaded(data.adzuna, data.remote);
       setStatus({ ok: true, message: "Sources françaises enregistrées." });
     } catch (err: any) {
       setStatus({ ok: false, message: err.message });
@@ -312,6 +326,60 @@ export function FrenchSourcesSettings() {
             : "Aucun identifiant Adzuna : la source ne pourra pas tourner."}
         </p>
       </div>
+
+      {remote && (
+        <div className="pt-4 border-t border-slate-100 space-y-3">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Globe2 className="w-4 h-4 text-indigo-600" /> Télétravail RemoteOK — lieux acceptés
+              </h3>
+              <p className={hintClass}>
+                S'applique uniquement à la source RemoteOK (offres en télétravail du monde entier). LinkedIn, Adzuna et
+                les sites carrière ne sont pas concernés. Une offre est gardée si son lieu contient l'un de ces mots ;
+                les offres sans lieu précis sont écartées.
+              </p>
+            </div>
+            <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 shrink-0">
+              <input
+                type="checkbox"
+                checked={remote.filter_enabled}
+                onChange={(e) => setRemote({ ...remote, filter_enabled: e.target.checked })}
+                className="w-4 h-4 accent-indigo-600"
+              />
+              Filtrer par lieu
+            </label>
+          </div>
+          <textarea
+            rows={4}
+            value={remoteText}
+            onChange={(e) => setRemoteText(e.target.value)}
+            disabled={!remote.filter_enabled}
+            className={`${inputClass} disabled:bg-slate-50 disabled:text-slate-400`}
+          />
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={remote.keep_worldwide}
+                disabled={!remote.filter_enabled}
+                onChange={(e) => setRemote({ ...remote, keep_worldwide: e.target.checked })}
+                className="w-4 h-4 accent-indigo-600"
+              />
+              Garder aussi les offres « Worldwide » (ouvertes à tous les pays)
+            </label>
+            <button
+              type="button"
+              disabled={!remote.filter_enabled}
+              onClick={() => setRemoteText(DEFAULT_REMOTE_ALLOWED_LOCATIONS.join(", "))}
+              className="text-xs font-bold text-indigo-600 hover:underline disabled:text-slate-400 disabled:no-underline"
+            >
+              Remettre la liste Europe par défaut
+            </button>
+          </div>
+          <p className={hintClass}>Séparez les lieux par des virgules ou des retours à la ligne. Sans effet sur les offres déjà collectées.</p>
+        </div>
+      )}
 
       <div className="flex items-center justify-between gap-3 pt-2">
         <div className="text-xs">
