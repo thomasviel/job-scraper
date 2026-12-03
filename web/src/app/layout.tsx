@@ -6,6 +6,8 @@ import Footer from "@/components/Footer";
 import SchemaUpdateBanner from "@/components/SchemaUpdateBanner";
 import { RealtimeJobsProvider } from "@/components/providers/RealtimeJobsProvider";
 import RealtimeUpdateBanner from "@/components/realtime/RealtimeUpdateBanner";
+// Fork: French UI translation layer (see src/components/fr/FrenchTranslator.tsx)
+import { FrenchTranslator, FR_PENDING_SCRIPT, FR_PENDING_STYLE } from "@/components/fr/FrenchTranslator";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -28,7 +30,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="fr" suppressHydrationWarning>
+      <head>
+        <style dangerouslySetInnerHTML={{ __html: FR_PENDING_STYLE }} />
+        <script dangerouslySetInnerHTML={{ __html: FR_PENDING_SCRIPT }} />
+      </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased flex flex-col h-screen bg-gray-50 overflow-hidden`} // Added h-screen and overflow-hidden
       >
@@ -42,6 +48,7 @@ export default function RootLayout({
           </main>
         </RealtimeJobsProvider>
         <Footer />
+        <FrenchTranslator />
       </body>
     </html>
   );

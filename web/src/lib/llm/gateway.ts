@@ -9,6 +9,7 @@ import {
   type LLMResult,
   type ThinkingMode,
 } from "./adapters";
+import { applyFrenchOutput } from "@/lib/fr/llmLanguage";
 
 export { type LLMResult, type ThinkingMode };
 export type ReasoningEffort = ReasoningEffortLevel;
@@ -189,6 +190,7 @@ export async function callLLMWithResult(
   options: CallLLMOptions,
   maxRetries = 3
 ): Promise<LLMResult> {
+  options = applyFrenchOutput(options); // Fork: AI output in French (src/lib/fr/llmLanguage.ts)
   let attempt = 0;
   while (attempt < maxRetries) {
     try {
