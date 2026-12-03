@@ -302,7 +302,7 @@ async function runScraper(ctx?: any) {
         const { count, error } = await supabase
           .from("jobs")
           .select("job_id", { count: "exact", head: true })
-          .in("provider", ["greenhouse", "lever", "ashby"])
+          .in("provider", ["greenhouse", "lever", "ashby", "smartrecruiters", "recruitee", "workable", "teamtailor"]) // Fork: + extra ATS
           .gte("scraped_at", todayStart.toISOString());
         if (!error && typeof count === "number") {
           alreadyScrapedToday = count;

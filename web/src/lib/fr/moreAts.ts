@@ -1,12 +1,12 @@
 /**
  * Fork addition: more company career-site providers for the "Direct ATS" source
- * (upstream handles Greenhouse, Lever and Ashby): SmartRecruiters, Recruitee and Workable.
- * All three expose public job lists without a key.
+ * (upstream handles Greenhouse, Lever and Ashby): SmartRecruiters, Recruitee, Workable and
+ * Teamtailor (public RSS feed). All four expose public job lists without a key.
  *
  * Company entries in Settings > Search > Direct ATS:
  *   - "mycompany"                  tried on every provider (upstream ones first)
- *   - "workable:mycompany", "recruitee:mycompany", "smartrecruiters:MyCompany1"
- *                                  one provider only (SmartRecruiters ids are case sensitive)
+ *   - "workable:mycompany", "recruitee:mycompany", "teamtailor:mycompany", "smartrecruiters:MyCompany1"
+ *                                  one provider only
  *
  * Only jobs located in France, or remote from a European country, are kept: these boards
  * often list a company's jobs worldwide.
@@ -17,7 +17,7 @@ import { convertHtmlToMarkdown } from "@/lib/scraper/html-to-markdown";
 const UA = "JobTrack/2.0 (Open Source Job Discovery Engine)";
 const TIMEOUT_MS = 20000;
 
-export const EXTRA_ATS_PROVIDERS = ["smartrecruiters", "recruitee", "workable"] as const;
+export const EXTRA_ATS_PROVIDERS = ["smartrecruiters", "recruitee", "workable", "teamtailor"] as const;
 type ExtraProvider = (typeof EXTRA_ATS_PROVIDERS)[number];
 
 const EUROPE_COUNTRY_CODES = new Set([
@@ -78,6 +78,30 @@ export function withEnglishQueryVariants(queries: string[]): string[] {
   return Array.from(out);
 }
 
+// ---------------------------------------------------------------- Location (free-text, upstream providers)
+
+const FRENCH_PLACES = [
+  "france", "paris", "ile de france", "toulouse", "blagnac", "labege", "colomiers", "lyon", "marseille",
+  "aix en provence", "bordeaux", "nantes", "lille", "montpellier", "nice", "sophia antipolis", "rennes",
+  "strasbourg", "grenoble", "rouen", "tours", "angers", "dijon", "clermont ferrand", "brest", "caen",
+  "metz", "nancy", "orleans", "reims", "le mans", "limoges", "pau", "biarritz", "annecy",
+];
+const REMOTE_WORDS = ["remote", "teletravail", "full remote", "anywhere", "worldwide"];
+const EUROPE_WORDS = ["europe", "emea", "eu", "cet", "france"];
+
+/**
+ * Free-text location check for Greenhouse / Lever / Ashby jobs: a French place, or remote work
+ * open to Europe ("Remote - EMEA", "Remote (France)"). "Paris, TX" style lookalikes are rejected.
+ */
+export function isFranceCompatibleLocation(location: string | null | undefined): boolean {
+  const loc = normalize(location || "");
+  if (!loc.trim()) return false;
+  if (/ (tx|texas|ontario|kentucky|usa|united states) /.test(loc)) return false;
+  if (FRENCH_PLACES.some((p) => loc.includes(` ${p} `))) return true;
+  const remote = REMOTE_WORDS.some((w) => loc.includes(` ${w} `));
+  return remote && EUROPE_WORDS.some((w) => loc.includes(` ${w} `));
+}
+
 // ---------------------------------------------------------------- Providers
 
 interface Candidate {
@@ -99,6 +123,7 @@ async function getJson(url: string, init?: RequestInit): Promise<any | null> {
     headers: { "User-Agent": UA, Accept: "application/json", ...(init?.headers || {}) },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
+  if (res.status === 429) console.warn(`[Direct ATS] Rate limited (HTTP 429) on ${new URL(url).host}: try again later.`);
   if (!res.ok) return null;
   return res.json();
 }
@@ -177,17 +202,80 @@ async function smartRecruitersDetails(id: string, jobId: string): Promise<{ html
   return { html, url: d?.postingUrl || d?.applyUrl };
 }
 
+const COUNTRY_NAMES: Record<string, string> = {
+  france: "fr", belgium: "be", belgique: "be", luxembourg: "lu", switzerland: "ch", suisse: "ch",
+  germany: "de", allemagne: "de", austria: "at", netherlands: "nl", "pays-bas": "nl", spain: "es",
+  espagne: "es", portugal: "pt", italy: "it", italie: "it", ireland: "ie", "united kingdom": "gb",
+  "royaume-uni": "gb", denmark: "dk", sweden: "se", norway: "no", finland: "fi", poland: "pl",
+  "czech republic": "cz", czechia: "cz", greece: "gr", romania: "ro", estonia: "ee", lithuania: "lt",
+};
+
+function decodeXml(value: string): string {
+  return value
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&amp;/g, "&");
+}
+
+function xmlTag(block: string, tag: string): string | null {
+  const m = block.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`));
+  return m ? decodeXml(m[1]).trim() : null;
+}
+
+async function listTeamtailor(slug: string): Promise<Candidate[] | null> {
+  const res = await fetch(`https://${encodeURIComponent(slug)}.teamtailor.com/jobs.rss`, {
+    headers: { "User-Agent": UA, Accept: "application/rss+xml, application/xml" },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!res.ok) return null;
+  const xml = await res.text();
+  const company = xmlTag(xml.split("<item>")[0], "title") || slug;
+  return xml.split("<item>").slice(1).map((raw) => {
+    const item = raw.split("</item>")[0];
+    const places = Array.from(item.matchAll(/<tt:location>([\s\S]*?)<\/tt:location>/g)).map((m) => ({
+      city: xmlTag(m[1], "tt:city"),
+      cc: COUNTRY_NAMES[(xmlTag(m[1], "tt:country") || "").toLowerCase()] || null,
+    }));
+    const place = places.find((p) => p.cc === "fr") || places[0] || { city: null, cc: null };
+    const link = xmlTag(item, "link") || "";
+    return {
+      id: link.match(/\/jobs\/(\d+)/)?.[1] || xmlTag(item, "guid") || link,
+      title: xmlTag(item, "title") || "",
+      company: company.replace(/\s*-\s*(jobs|careers|carrières|emplois).*$/i, ""),
+      city: place.city,
+      countryCode: place.cc,
+      remote: (xmlTag(item, "remoteStatus") || "") === "fully",
+      url: link,
+      postedAt: (() => {
+        const d = new Date(xmlTag(item, "pubDate") || "");
+        return isNaN(d.getTime()) ? null : d.toISOString();
+      })(),
+      html: xmlTag(item, "description"),
+      employment: null,
+    };
+  });
+}
+
 const LISTERS: Record<ExtraProvider, (slug: string) => Promise<Candidate[] | null>> = {
   workable: listWorkable,
   recruitee: listRecruitee,
   smartrecruiters: listSmartRecruiters,
+  teamtailor: listTeamtailor,
 };
 
 const LABEL: Record<ExtraProvider, string> = {
   workable: "Workable",
   recruitee: "Recruitee",
   smartrecruiters: "SmartRecruiters",
+  teamtailor: "Teamtailor",
 };
+
+function formatLocation(c: Candidate): string {
+  const cc = (c.countryCode || "").toLowerCase();
+  const place = [c.city, cc === "fr" ? "France" : cc.toUpperCase()].filter(Boolean).join(", ");
+  return c.remote ? `${place || "Europe"} (Remote)` : place || "France";
+}
 
 function isLocationOk(c: Candidate): boolean {
   const cc = (c.countryCode || "").toLowerCase();
@@ -232,7 +320,7 @@ export async function fetchExtraAtsCompanyJobs(entry: string, queries: string[])
           job_id: `${provider}_${slug.toLowerCase()}_${c.id}`,
           company: c.company,
           job_title: c.title,
-          location: [c.city, c.countryCode?.toUpperCase()].filter(Boolean).join(", ") || (c.remote ? "Remote" : "France"),
+          location: formatLocation(c),
           level: "Not specified",
           provider,
           description: convertHtmlToMarkdown(html) || `${c.title} at ${c.company}`,

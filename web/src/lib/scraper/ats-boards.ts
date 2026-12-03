@@ -1,7 +1,7 @@
 import { ScrapedJob } from "./types";
 import { convertHtmlToMarkdown } from "./html-to-markdown";
 import { ExistingJobsCache, isDuplicateJob } from "./supabase-utils";
-import { fetchExtraAtsCompanyJobs, withEnglishQueryVariants } from "@/lib/fr/moreAts";
+import { fetchExtraAtsCompanyJobs, isFranceCompatibleLocation, withEnglishQueryVariants } from "@/lib/fr/moreAts";
 
 interface GreenhouseJobItem {
   id: number | string;
@@ -335,6 +335,8 @@ export async function scrapeTargetCompanies(
       found = await fetchExtraAtsCompanyJobs(company, frenchQueries);
     }
 
+    // Fork: France / remote Europe only (SmartRecruiters/Recruitee/Workable are filtered by country code)
+    found = found.filter((j) => !["greenhouse", "lever", "ashby"].includes(j.provider) || isFranceCompatibleLocation(j.location));
     const unseen = found.filter(
       (j) => !isDuplicateJob(j.job_id, j.company, j.job_title, dedupCache)
     );
