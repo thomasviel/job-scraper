@@ -4,11 +4,22 @@ on:
   schedule:
     # Runs every 4 hours at minute 47 (30 mins after job scorer at minute 17, off-peak)
     - cron: "47 */4 * * *"
-  workflow_dispatch: # Allows manual triggering from the Actions tab in GitHub
+  workflow_dispatch:
+    inputs:
+      person:
+        description: "Une seule personne (vide = toutes celles de la variable PEOPLE)"
+        type: string
+        default: ""
 
 jobs:
   customize_resumes:
     runs-on: ubuntu-latest
+    environment: ${{ matrix.person }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Fork: one run per person, each with the secrets of its GitHub environment
+        person: ${{ fromJSON(inputs.person && format('["{0}"]', inputs.person) || vars.PEOPLE || '["annest"]') }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

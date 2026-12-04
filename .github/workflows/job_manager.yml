@@ -5,11 +5,22 @@ on:
   schedule:
     # Runs daily at 17:25 UTC (off-peak to prevent runner delays; 1:25 AM SGT next day)
     - cron: "25 17 * * *"
-  workflow_dispatch: # Allows manual triggering from the Actions tab
+  workflow_dispatch:
+    inputs:
+      person:
+        description: "Une seule personne (vide = toutes celles de la variable PEOPLE)"
+        type: string
+        default: ""
 
 jobs:
   manage:
     runs-on: ubuntu-latest
+    environment: ${{ matrix.person }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Fork: one run per person, each with the secrets of its GitHub environment
+        person: ${{ fromJSON(inputs.person && format('["{0}"]', inputs.person) || vars.PEOPLE || '["annest"]') }}
 
     steps:
       - name: Checkout repository code

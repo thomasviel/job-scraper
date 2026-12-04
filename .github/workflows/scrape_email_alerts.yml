@@ -11,6 +11,10 @@ on:
     - cron: "5 10 * * *"
   workflow_dispatch:
     inputs:
+      person:
+        description: "Une seule personne (vide = toutes celles de la variable PEOPLE)"
+        type: string
+        default: ""
       days:
         description: "How many days of e-mails to read"
         type: string
@@ -23,6 +27,12 @@ concurrency:
 jobs:
   scrape-email-alerts:
     runs-on: ubuntu-latest
+    environment: ${{ matrix.person }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Fork: one run per person, each with the secrets of its GitHub environment
+        person: ${{ fromJSON(inputs.person && format('["{0}"]', inputs.person) || vars.PEOPLE || '["annest"]') }}
     steps:
       - name: Checkout repository code
         uses: actions/checkout@v4

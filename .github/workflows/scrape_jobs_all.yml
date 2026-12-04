@@ -1,0 +1,21 @@
+# Fork addition: runs the Daily Job Scraper (scrape_jobs.yml) once per person, each with the
+# secrets of its own GitHub environment. People are listed in the repository variable PEOPLE,
+# e.g. ["annest","celine"] (default: ["annest"]).
+name: Daily Job Scraper (toutes les personnes)
+
+on:
+  schedule:
+    # Runs hourly at minute 12 (off-peak to evaluate user's configured local timezone schedule)
+    - cron: "12 * * * *"
+  workflow_dispatch:
+
+jobs:
+  scrape:
+    strategy:
+      fail-fast: false
+      matrix:
+        person: ${{ fromJSON(vars.PEOPLE || '["annest"]') }}
+    uses: ./.github/workflows/scrape_jobs.yml
+    with:
+      person: ${{ matrix.person }}
+    secrets: inherit
