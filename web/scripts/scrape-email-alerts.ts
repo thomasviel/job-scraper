@@ -58,6 +58,11 @@ async function run(ctx?: { setMetrics: (m: Record<string, any>) => void; setSumm
   const seen = new Set<string>();
   for (const mail of emails) {
     if (!isHelloWorkEmail(mail.from)) continue;
+    // The welcome e-mail lists generic suggestions, not the person's alerts.
+    if (/^\s*bienvenue\b/i.test(mail.subject)) {
+      console.log(`[HelloWork] "${mail.subject}" : e-mail de bienvenue ignoré.`);
+      continue;
+    }
     const listed = parseHelloWorkEmail(mail.html).filter((j) => !seen.has(j.id));
     listed.forEach((j) => seen.add(j.id));
     console.log(`[HelloWork] "${mail.subject}" (${mail.date?.toISOString().slice(0, 10) ?? "?"}) : ${listed.length} offre(s).`);

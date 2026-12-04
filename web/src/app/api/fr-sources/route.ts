@@ -23,6 +23,7 @@ function toPublic(settings: FrSourceSettings) {
     companies: settings.companies,
     ats: settings.ats,
     linkedin_remote: settings.linkedin_remote,
+    filters: settings.filters,
   };
 }
 
@@ -56,6 +57,7 @@ export async function POST(req: Request) {
       companies: body?.companies === undefined ? current.companies : incoming.companies,
       ats: body?.ats === undefined ? current.ats : incoming.ats,
       linkedin_remote: body?.linkedin_remote === undefined ? current.linkedin_remote : incoming.linkedin_remote,
+      filters: body?.filters === undefined ? current.filters : incoming.filters,
     });
     return NextResponse.json(toPublic(saved));
   } catch (err: any) {

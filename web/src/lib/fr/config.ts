@@ -69,8 +69,27 @@ export interface LinkedInRemoteSettings {
   location: string;
 }
 
+/** Filters applied to the jobs of every source (src/lib/fr/jobFilters.ts). */
+export interface JobFilterSettings {
+  /** Jobs whose title contains one of these (whole words, case/accent-insensitive) are hidden. */
+  excluded_title_words: string[];
+  /** Hide jobs farther than max_km from center_town. */
+  distance_enabled: boolean;
+  /** French town the distance is measured from, e.g. "Segré-en-Anjou Bleu". */
+  center_town: string;
+  max_km: number;
+  /** Fully remote jobs are kept wherever the company is. */
+  keep_remote: boolean;
+  /** Jobs whose location cannot be placed (region only, "France"...) are kept. */
+  keep_unknown_location: boolean;
+}
+
+/** Suggested title words for someone looking for a job, not a training contract. */
+export const SUGGESTED_EXCLUDED_TITLE_WORDS: string[] = ["stage", "stagiaire", "alternance", "alternant", "alternante", "apprenti", "apprentie", "apprentissage"];
+
 export interface FrSourceSettings {
   adzuna: AdzunaSettings;
+  filters: JobFilterSettings;
   remote: RemoteLocationSettings;
   companies: CompanyExclusionSettings;
   ats: AtsLocationSettings;
@@ -144,6 +163,14 @@ export const DEFAULT_FR_SOURCE_SETTINGS: FrSourceSettings = {
     enabled: true,
     location: "France",
   },
+  filters: {
+    excluded_title_words: [],
+    distance_enabled: false,
+    center_town: "",
+    max_km: 25,
+    keep_remote: true,
+    keep_unknown_location: true,
+  },
 };
 
 const SETTINGS_ROW_ID = 1;
@@ -189,6 +216,20 @@ export function normalizeFrSourceSettings(raw: unknown): FrSourceSettings {
     companies: normalizeCompanySettings((raw as any)?.companies),
     ats: normalizeAtsSettings((raw as any)?.ats),
     linkedin_remote: normalizeLinkedInRemoteSettings((raw as any)?.linkedin_remote),
+    filters: normalizeFilterSettings((raw as any)?.filters),
+  };
+}
+
+function normalizeFilterSettings(raw: unknown): JobFilterSettings {
+  const d = DEFAULT_FR_SOURCE_SETTINGS.filters;
+  const f = (raw ?? {}) as Partial<JobFilterSettings>;
+  return {
+    excluded_title_words: cleanList(f.excluded_title_words, 100),
+    distance_enabled: Boolean(f.distance_enabled),
+    center_town: typeof f.center_town === "string" ? f.center_town.trim() : "",
+    max_km: clampNumber(f.max_km, 1, 500, d.max_km),
+    keep_remote: f.keep_remote === undefined ? d.keep_remote : Boolean(f.keep_remote),
+    keep_unknown_location: f.keep_unknown_location === undefined ? d.keep_unknown_location : Boolean(f.keep_unknown_location),
   };
 }
 

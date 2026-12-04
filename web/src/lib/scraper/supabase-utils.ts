@@ -3,6 +3,7 @@ import { ScrapedJob, LinkedInConfig, CareersFutureConfig } from "./types";
 import { DreamJobProfile, Resume, SearchLocation } from "@/types";
 import { resolveGeoLocation } from "../setup/geoLocations";
 import { hideExcludedCompanyJobs } from "@/lib/fr/companyFilter";
+import { hideFilteredJobs } from "@/lib/fr/jobFilters";
 import { dropFuzzyDuplicates } from "@/lib/fr/dedup";
 
 export interface LoadedScraperSettings {
@@ -344,6 +345,11 @@ export async function saveJobsToSupabase(
 
     // Fork: hide jobs from excluded companies, e.g. ESN (src/lib/fr/companyFilter.ts)
     if (Array.isArray(data)) await hideExcludedCompanyJobs(supabase, data.map((d) => String(d.job_id)), validJobs);
+    // Fork: hide jobs too far away or with an excluded title word (src/lib/fr/jobFilters.ts)
+    if (Array.isArray(data)) {
+      const inserted = new Set(data.map((d) => String(d.job_id)));
+      await hideFilteredJobs(supabase, validJobs.filter((j) => inserted.has(String(j.job_id))));
+    }
 
     const savedCount = Array.isArray(data) ? data.length : validJobs.length;
     const skippedCount = validJobs.length - savedCount;

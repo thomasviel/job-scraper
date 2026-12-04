@@ -1,0 +1,42 @@
+# Fork addition: applies the common filters (distance, excluded title words) to the jobs already
+# saved, for one person. New jobs are filtered when they are saved; run this after changing the
+# filters. Manual only.
+name: Apply Job Filters
+
+on:
+  workflow_dispatch:
+    inputs:
+      person:
+        description: "Personne (nom de l'environnement GitHub)"
+        type: string
+        required: true
+      dry_run:
+        description: "Seulement lister les offres qui seraient masquées"
+        type: boolean
+        default: true
+
+jobs:
+  apply-filters:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.person }}
+    steps:
+      - name: Checkout repository code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: "web/package-lock.json"
+
+      - name: Install dependencies
+        run: npm --prefix web install
+
+      - name: Apply filters to saved jobs
+        working-directory: web
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npx tsx scripts/apply-job-filters.ts ${{ inputs.dry_run && '--dry-run' || '' }}

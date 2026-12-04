@@ -1,0 +1,195 @@
+/**
+ * Fork addition: filters applied to the jobs of every source (LinkedIn, Adzuna, e-mail alerts...).
+ *
+ *  - Excluded title words (e.g. "stage", "alternance").
+ *  - Distance: the job's town is located with the French government communes API
+ *    (geo.api.gouv.fr, free, no key; only the town name is sent) and jobs farther than the radius
+ *    from the chosen town are dropped. LinkedIn has no radius setting and widens a small town's
+ *    search to the whole region; HelloWork, Ouest-France and France Travail alerts are by
+ *    department or by a radius that does not match.
+ *
+ * Like the company exclusion (companyFilter.ts), matching jobs are saved as is_interested = false:
+ * hidden, never scored, and not collected again. Setting: Settings > Search > French sources.
+ */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { loadFrSourceSettings, type JobFilterSettings } from "./config";
+
+export interface FilterableJob {
+  job_id: string | number;
+  job_title?: string | null;
+  location?: string | null;
+  workplace_type?: string | null;
+}
+
+interface Place {
+  name: string;
+  lat: number;
+  lon: number;
+}
+
+function normalize(value: string): string {
+  return ` ${value
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()} `;
+}
+
+/** Regions and countries: a job located only this vaguely cannot be placed. */
+const VAGUE_PLACES = new Set(
+  [
+    "France", "Auvergne-Rhône-Alpes", "Bourgogne-Franche-Comté", "Bretagne", "Brittany", "Centre-Val de Loire",
+    "Corse", "Grand Est", "Hauts-de-France", "Île-de-France", "Ile-de-France", "Normandie", "Normandy",
+    "Nouvelle-Aquitaine", "Occitanie", "Pays de la Loire", "Provence-Alpes-Côte d'Azur", "Europe", "EMEA",
+  ].map((p) => normalize(p).trim())
+);
+
+/**
+ * Town and department of a job location, as written by the sources:
+ *   "Château-Gontier-sur-Mayenne, Pays de la Loire, France"  (LinkedIn)
+ *   "Greater Nantes Metropolitan Area"                       (LinkedIn)
+ *   "Laval (53), France"                                      (HelloWork)
+ *   "Segré, Maine-et-Loire"                                   (Adzuna)
+ *   "49 - Segré-en-Anjou Bleu"                                (France Travail)
+ */
+export function parseTown(location: string): { town: string; department: string | null } | null {
+  let text = location.trim();
+  if (!text) return null;
+  const dept = text.match(/\((\d{2}|2[AB]|97\d)\)/i)?.[1] ?? text.match(/^(\d{2}|2[AB])\s*-\s*/i)?.[1] ?? null;
+  // "Segré, Maine-et-Loire": the department written out, resolved later by locateTown.
+  const departmentName = dept ? null : text.split(",").slice(1).map((p) => p.trim()).find((p) => p && !VAGUE_PLACES.has(normalize(p).trim())) ?? null;
+  text = text.replace(/^(\d{2}|2[AB])\s*-\s*/i, "");
+  let town = text.split(",")[0];
+  town = town
+    .replace(/\(.*?\)/g, " ")
+    .replace(/^\s*(greater|région de|region de|agglomération de|secteur)\s+/i, "")
+    .replace(/\s+(metropolitan area|area|et périphérie|et alentours)\s*$/i, "")
+    .replace(/\b\d{5}\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!town || VAGUE_PLACES.has(normalize(town).trim())) return null;
+  if (/^(télétravail|teletravail|remote|à distance|full remote)$/i.test(town)) return null;
+  return { town, department: dept ?? departmentName };
+}
+
+let departmentsPromise: Promise<Map<string, string>> | null = null;
+
+/** Department code for a department name or code ("Maine-et-Loire" or "49" -> "49"), else null. */
+async function departmentCode(value: string): Promise<string | null> {
+  if (/^(\d{2}|2[AB]|97\d)$/i.test(value)) return value.toUpperCase();
+  departmentsPromise ??= fetch("https://geo.api.gouv.fr/departements?fields=nom,code", { signal: AbortSignal.timeout(10000) })
+    .then((res) => (res.ok ? res.json() : []))
+    .then((list: Array<{ nom: string; code: string }>) => new Map(list.map((d) => [normalize(d.nom), d.code])))
+    .catch(() => new Map<string, string>());
+  return (await departmentsPromise).get(normalize(value)) ?? null;
+}
+
+const placeCache = new Map<string, Promise<Place | null>>();
+
+/** Locates a French town (null when unknown or when the API cannot be reached). */
+export function locateTown(town: string, department: string | null = null): Promise<Place | null> {
+  const key = `${normalize(town)}|${department ?? ""}`;
+  const cached = placeCache.get(key);
+  if (cached) return cached;
+  const promise = (async () => {
+    const params = new URLSearchParams({
+      nom: town,
+      fields: "nom,centre,population",
+      boost: "population",
+      limit: "5",
+    });
+    const code = department ? await departmentCode(department) : null;
+    if (code) params.set("codeDepartement", code);
+    try {
+      const res = await fetch(`https://geo.api.gouv.fr/communes?${params}`, { signal: AbortSignal.timeout(10000) });
+      if (!res.ok) return null;
+      const list = (await res.json()) as Array<{ nom: string; centre?: { coordinates?: [number, number] } }>;
+      const withCentre = list.filter((c) => c.centre?.coordinates);
+      // Exact name first, then a commune whose name starts with it ("Segré" -> "Segré-en-Anjou Bleu",
+      // a merged commune), then the API's best match.
+      const wanted = normalize(town);
+      const best =
+        withCentre.find((c) => normalize(c.nom) === wanted) ??
+        withCentre.find((c) => normalize(c.nom).startsWith(wanted)) ??
+        withCentre[0];
+      if (!best) return null;
+      const [lon, lat] = best.centre!.coordinates!;
+      return { name: best.nom, lat, lon };
+    } catch {
+      return null;
+    }
+  })();
+  placeCache.set(key, promise);
+  return promise;
+}
+
+export function distanceKm(a: Place, b: Place): number {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+/**
+ * Builds the check for one settings document. It returns the reason a job is excluded
+ * ("title: stage", "distance: Rennes, 87 km"), or null when the job is kept.
+ */
+export async function buildJobFilter(settings: JobFilterSettings) {
+  const words = settings.excluded_title_words.map((w) => [w, normalize(w)] as const).filter(([, n]) => n.trim());
+  let center: Place | null = null;
+  if (settings.distance_enabled && settings.center_town) {
+    center = await locateTown(settings.center_town);
+    if (!center) console.warn(`[Filters] Town "${settings.center_town}" not found: the distance filter is skipped.`);
+  }
+
+  return async (job: FilterableJob): Promise<string | null> => {
+    const title = normalize(job.job_title || "");
+    const byWord = words.find(([, n]) => title.includes(n));
+    if (byWord) return `title: ${byWord[0]}`;
+
+    if (!center) return null;
+    if (job.workplace_type === "remote" && settings.keep_remote) return null;
+    const parsed = parseTown(job.location || "");
+    const place = parsed ? await locateTown(parsed.town, parsed.department) : null;
+    if (!place) return settings.keep_unknown_location ? null : `distance: location "${job.location ?? ""}" unknown`;
+    const km = distanceKm(center, place);
+    return km > settings.max_km ? `distance: ${place.name}, ${Math.round(km)} km` : null;
+  };
+}
+
+/** Marks the given jobs that fail the filters as not interested. Never throws. Returns how many. */
+export async function hideFilteredJobs(
+  supabase: SupabaseClient,
+  jobs: FilterableJob[],
+  options: { dryRun?: boolean } = {}
+): Promise<number> {
+  if (jobs.length === 0) return 0;
+  try {
+    const settings = (await loadFrSourceSettings(supabase)).filters;
+    if (!settings.distance_enabled && settings.excluded_title_words.length === 0) return 0;
+    const check = await buildJobFilter(settings);
+    const hits: { id: string; label: string; reason: string }[] = [];
+    for (const job of jobs) {
+      const reason = await check(job);
+      if (reason) hits.push({ id: String(job.job_id), label: `${job.job_title ?? "?"} — ${job.location ?? "?"}`, reason });
+    }
+    if (hits.length === 0) return 0;
+
+    if (!options.dryRun) {
+      const { error } = await supabase
+        .from("jobs")
+        .update({ is_interested: false })
+        .in("job_id", hits.map((h) => h.id))
+        .is("is_interested", null);
+      if (error) throw new Error(error.message);
+    }
+    for (const h of hits) console.log(`  ⊘ ${options.dryRun ? "Would hide" : "Hidden"}: ${h.label} [${h.reason}]`);
+    console.log(`✓ ${hits.length} job(s) ${options.dryRun ? "would be hidden" : "hidden"} by the filters (saved as not interested).`);
+    return hits.length;
+  } catch (err: any) {
+    console.warn(`[Filters] Skipped: ${err?.message || err}`);
+    return 0;
+  }
+}

@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Loader2, MapPin, Save, CheckCircle2, AlertTriangle, ExternalLink, Globe2, Ban } from "lucide-react";
+import { Loader2, MapPin, Save, CheckCircle2, AlertTriangle, ExternalLink, Globe2, Ban, Filter } from "lucide-react";
 import {
   DEFAULT_EXCLUDED_COMPANIES,
   DEFAULT_EXCLUDED_DESCRIPTION_WORDS,
   DEFAULT_REMOTE_ALLOWED_LOCATIONS,
+  SUGGESTED_EXCLUDED_TITLE_WORDS,
 } from "@/lib/fr/config";
 
 type ContractType = "permanent" | "contract" | "unknown";
@@ -43,6 +44,15 @@ interface AtsSettings {
 interface LinkedInRemoteSettings {
   enabled: boolean;
   location: string;
+}
+
+interface FilterSettings {
+  excluded_title_words: string[];
+  distance_enabled: boolean;
+  center_town: string;
+  max_km: number;
+  keep_remote: boolean;
+  keep_unknown_location: boolean;
 }
 
 interface CompanySettings {
@@ -85,6 +95,8 @@ export function FrenchSourcesSettings() {
   const [ats, setAts] = useState<AtsSettings | null>(null);
   const [atsText, setAtsText] = useState("");
   const [liRemote, setLiRemote] = useState<LinkedInRemoteSettings | null>(null);
+  const [filters, setFilters] = useState<FilterSettings | null>(null);
+  const [filterWordsText, setFilterWordsText] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
@@ -94,9 +106,14 @@ export function FrenchSourcesSettings() {
     r?: RemoteSettings,
     c?: CompanySettings,
     t?: AtsSettings,
-    l?: LinkedInRemoteSettings
+    l?: LinkedInRemoteSettings,
+    f?: FilterSettings
   ) => {
     if (l) setLiRemote(l);
+    if (f) {
+      setFilters(f);
+      setFilterWordsText(f.excluded_title_words.join(", "));
+    }
     if (t) {
       setAts(t);
       setAtsText(t.allowed_places.join(", "));
@@ -121,7 +138,7 @@ export function FrenchSourcesSettings() {
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Erreur de chargement");
-        applyLoaded(data.adzuna, data.remote, data.companies, data.ats, data.linkedin_remote);
+        applyLoaded(data.adzuna, data.remote, data.companies, data.ats, data.linkedin_remote, data.filters);
       })
       .catch((err) => setStatus({ ok: false, message: err.message }))
       .finally(() => setLoading(false));
@@ -153,6 +170,7 @@ export function FrenchSourcesSettings() {
           ...(remote ? { remote: { ...remote, allowed_locations: toList(remoteText) } } : {}),
           ...(ats ? { ats: { ...ats, allowed_places: toList(atsText) } } : {}),
           ...(liRemote ? { linkedin_remote: liRemote } : {}),
+          ...(filters ? { filters: { ...filters, excluded_title_words: toList(filterWordsText) } } : {}),
           ...(companies
             ? {
                 companies: {
@@ -166,7 +184,7 @@ export function FrenchSourcesSettings() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erreur d'enregistrement");
-      applyLoaded(data.adzuna, data.remote, data.companies, data.ats, data.linkedin_remote);
+      applyLoaded(data.adzuna, data.remote, data.companies, data.ats, data.linkedin_remote, data.filters);
       setStatus({ ok: true, message: "Sources françaises enregistrées." });
     } catch (err: any) {
       setStatus({ ok: false, message: err.message });
@@ -379,6 +397,99 @@ export function FrenchSourcesSettings() {
             : "Aucun identifiant Adzuna : la source ne pourra pas tourner."}
         </p>
       </div>
+
+      {filters && (
+        <div className="pt-4 border-t border-slate-100 space-y-3">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <Filter className="w-4 h-4 text-indigo-600" /> Filtres communs (toutes les sources)
+            </h3>
+            <p className={hintClass}>
+              S'appliquent à LinkedIn, Adzuna, aux alertes e-mail et aux autres sources. Les offres écartées sont
+              enregistrées comme « Pas intéressé » : elles n'apparaissent pas, ne sont pas notées par l'IA et ne sont pas
+              recollectées.
+            </p>
+          </div>
+          <div>
+            <label className={labelClass}>Intitulés à exclure</label>
+            <textarea
+              rows={2}
+              value={filterWordsText}
+              onChange={(e) => setFilterWordsText(e.target.value)}
+              placeholder="stage, stagiaire, alternance"
+              className={inputClass}
+            />
+            <button
+              type="button"
+              onClick={() => setFilterWordsText(SUGGESTED_EXCLUDED_TITLE_WORDS.join(", "))}
+              className="mt-1 text-xs font-bold text-indigo-600 hover:underline"
+            >
+              Exclure stages, alternances et apprentissages
+            </button>
+            <p className={hintClass}>Mots entiers, sans tenir compte des majuscules ni des accents, séparés par des virgules.</p>
+          </div>
+          <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+            <input
+              type="checkbox"
+              checked={filters.distance_enabled}
+              onChange={(e) => setFilters({ ...filters, distance_enabled: e.target.checked })}
+              className="w-4 h-4 accent-indigo-600"
+            />
+            Écarter les offres trop éloignées
+          </label>
+          <div className="grid sm:grid-cols-3 gap-4">
+            <div className="sm:col-span-2">
+              <label className={labelClass}>Commune de référence</label>
+              <input
+                type="text"
+                value={filters.center_town}
+                onChange={(e) => setFilters({ ...filters, center_town: e.target.value })}
+                placeholder="Segré-en-Anjou Bleu"
+                disabled={!filters.distance_enabled}
+                className={`${inputClass} disabled:bg-slate-50 disabled:text-slate-400`}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Distance max. (km, à vol d'oiseau)</label>
+              <input
+                type="number"
+                min={1}
+                max={500}
+                value={filters.max_km}
+                onChange={(e) => setFilters({ ...filters, max_km: Number(e.target.value) })}
+                disabled={!filters.distance_enabled}
+                className={`${inputClass} disabled:bg-slate-50 disabled:text-slate-400`}
+              />
+            </div>
+          </div>
+          <div className="flex flex-col gap-2">
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={filters.keep_remote}
+                disabled={!filters.distance_enabled}
+                onChange={(e) => setFilters({ ...filters, keep_remote: e.target.checked })}
+                className="w-4 h-4 accent-indigo-600"
+              />
+              Garder les offres en télétravail, quelle que soit la distance
+            </label>
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={filters.keep_unknown_location}
+                disabled={!filters.distance_enabled}
+                onChange={(e) => setFilters({ ...filters, keep_unknown_location: e.target.checked })}
+                className="w-4 h-4 accent-indigo-600"
+              />
+              Garder les offres sans ville précise (seulement une région ou « France »)
+            </label>
+          </div>
+          <p className={hintClass}>
+            La ville de chaque offre est localisée avec le service public geo.api.gouv.fr (seul le nom de la ville est
+            envoyé). Pour les offres déjà collectées : GitHub › Actions › « Apply Job Filters ».
+          </p>
+        </div>
+      )}
 
       {companies && (
         <div className="pt-4 border-t border-slate-100 space-y-3">
