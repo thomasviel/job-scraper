@@ -11,11 +11,25 @@ on:
         description: "Une seule personne (vide = toutes celles de la variable PEOPLE)"
         type: string
         default: ""
+  # Fork: also score right after each collection, for every person (the 4-hour schedule stays
+  # as a catch-up: each run scores a limited batch).
+  workflow_run:
+    workflows:
+      - "Daily Job Scraper (toutes les personnes)"
+      - "Daily Job Scraper"
+      - "French Sources Scraper"
+      - "Email Alerts Scraper"
+    types: [completed]
 
 jobs:
   score:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled' }}
     runs-on: ubuntu-latest
     environment: ${{ matrix.person }}
+    # Fork: one scorer at a time per person, so two runs never score the same jobs
+    concurrency:
+      group: score-jobs-${{ matrix.person }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
