@@ -25,6 +25,18 @@ function normalize(value: string): string {
 }
 
 /** Returns the reason a job is excluded ("company: Alten", "description: ESN"), or null. */
+/**
+ * True when the normalized text contains the word, other than in a negation: "0% d'ESN",
+ * "pas d'ESN", "hors ESN", "sans ESN", "aucune ESN", "nous ne sommes pas une ESN".
+ */
+function mentionedPositively(text: string, word: string): boolean {
+  for (let i = text.indexOf(word); i >= 0; i = text.indexOf(word, i + 1)) {
+    const before = text.slice(Math.max(0, i - 25), i + 1);
+    if (!/ (0|0 d|0 de|pas d|pas de|pas une|pas un|hors|sans|aucune|aucun|ni|non|no|not an?) $/.test(before)) return true;
+  }
+  return false;
+}
+
 export function buildCompanyExclusion(settings: CompanyExclusionSettings) {
   const companies = settings.excluded_companies.map((c) => [c, normalize(c)] as const).filter(([, n]) => n.trim());
   const words = settings.excluded_description_words.map((w) => [w, normalize(w)] as const).filter(([, n]) => n.trim());
@@ -34,7 +46,7 @@ export function buildCompanyExclusion(settings: CompanyExclusionSettings) {
     const byCompany = companies.find(([, n]) => company.includes(n));
     if (byCompany) return `company: ${byCompany[0]}`;
     const description = normalize(job.description || "");
-    const byWord = words.find(([, n]) => description.includes(n));
+    const byWord = words.find(([, n]) => mentionedPositively(description, n));
     if (byWord) return `description: ${byWord[0]}`;
     return null;
   };
