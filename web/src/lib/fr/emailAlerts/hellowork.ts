@@ -108,6 +108,21 @@ function decodeEntities(s: string): string {
   return cheerio.load(`<i>${s}</i>`)("i").text();
 }
 
+/**
+ * 45000, "45000", "40 000,00", "40 000 €", "1.234,56" -> number; anything else -> null.
+ * The salary columns are numeric: one text value makes the whole batch fail to save.
+ */
+export function toAmount(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) && v > 0 ? v : null;
+  if (typeof v !== "string") return null;
+  const digits = v
+    .replace(/[^\d,.]/g, "") // spaces, currency
+    .replace(/[.,](\d{3})(?=[.,]|$)/g, "$1") // thousands separators
+    .replace(",", ".");
+  const n = Number(digits);
+  return digits && Number.isFinite(n) && n > 0 ? n : null;
+}
+
 const PERIODS: Record<string, string> = { YEAR: "year", MONTH: "month", WEEK: "week", DAY: "day", HOUR: "hour" };
 
 /**
@@ -158,8 +173,8 @@ export async function fetchHelloWorkJobPage(id: string): Promise<Partial<Scraped
       location: city ? `${city}${region ? ` (${region})` : ""}, France` : undefined,
       description: posting.description ? convertHtmlToMarkdown(String(posting.description)) : null,
       posted_at: posting.datePosted || null,
-      salary_min: typeof salary?.minValue === "number" ? salary.minValue : salary?.value ?? null,
-      salary_max: typeof salary?.maxValue === "number" ? salary.maxValue : salary?.value ?? null,
+      salary_min: toAmount(salary?.minValue ?? salary?.value),
+      salary_max: toAmount(salary?.maxValue ?? salary?.value),
       salary_currency: posting.baseSalary?.currency || null,
       salary_period: PERIODS[String(salary?.unitText || "").toUpperCase()] || null,
       workplace_type: remote ? "remote" : null,
