@@ -1,0 +1,93 @@
+import fs from "fs";
+import path from "path";
+import dotenv from "dotenv";
+
+// Load env files the same way as scripts/scrape-jobs.ts
+const webEnv = path.resolve(process.cwd(), ".env.local");
+const rootEnv = path.resolve(process.cwd(), "..", ".env");
+if (fs.existsSync(webEnv)) dotenv.config({ path: webEnv });
+if (fs.existsSync(rootEnv)) dotenv.config({ path: rootEnv });
+
+import { createSupabaseStaticClient } from "../src/utils/supabase/server";
+import { saveJobsToSupabase } from "../src/lib/scraper";
+import type { ScrapedJob } from "../src/lib/scraper/types";
+import { withTelemetry } from "../src/lib/telemetry";
+import { fetchAlertEmails, mailboxConfigured, readEmlFiles, type AlertEmail } from "../src/lib/fr/emailAlerts/mailbox";
+import { helloWorkEmailJobsToScraped, isHelloWorkEmail, parseHelloWorkEmail } from "../src/lib/fr/emailAlerts/hellowork";
+
+/**
+ * Job alert e-mails (fork addition): HelloWork for now.
+ *
+ *   npx tsx scripts/scrape-email-alerts.ts                       # read the mailbox (EMAIL_IMAP_* env), save jobs
+ *   npx tsx scripts/scrape-email-alerts.ts --days 7              # look further back (default 3 days)
+ *   npx tsx scripts/scrape-email-alerts.ts --dry-run             # show the jobs, save nothing
+ *   npx tsx scripts/scrape-email-alerts.ts --file a.eml --dry-run   # test with saved e-mails, no mailbox
+ *   add --no-pages to skip reading the job pages (e-mail data only)
+ *
+ * Jobs already saved are skipped by saveJobsToSupabase (same job_id, or same company + title), so the
+ * same e-mail can be read on several days without creating duplicates.
+ */
+function parseArgs() {
+  const args = process.argv.slice(2);
+  const files: string[] = [];
+  let days = 3;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--file") files.push(args[++i]);
+    else if (args[i] === "--days") days = Math.max(1, Math.min(30, Number(args[++i]) || 3));
+  }
+  return { files, days, dryRun: args.includes("--dry-run"), fetchPages: !args.includes("--no-pages") };
+}
+
+async function run(ctx?: { setMetrics: (m: Record<string, any>) => void; setSummary: (s: string) => void }) {
+  const cli = parseArgs();
+  console.log("=================== Alertes e-mail (HelloWork) ===================");
+
+  let emails: AlertEmail[];
+  if (cli.files.length > 0) {
+    emails = await readEmlFiles(cli.files);
+  } else if (!mailboxConfigured()) {
+    console.log("ℹ️ Boîte e-mail non configurée (secrets EMAIL_IMAP_USER / EMAIL_IMAP_PASSWORD absents). Rien à faire.");
+    ctx?.setSummary("Mailbox not configured.");
+    return;
+  } else {
+    emails = await fetchAlertEmails(cli.days, isHelloWorkEmail);
+  }
+  console.log(`[E-mails] ${emails.length} e-mail(s) HelloWork sur ${cli.files.length ? "les fichiers donnés" : `les ${cli.days} derniers jours`}.`);
+
+  const jobs: ScrapedJob[] = [];
+  const seen = new Set<string>();
+  for (const mail of emails) {
+    if (!isHelloWorkEmail(mail.from)) continue;
+    const listed = parseHelloWorkEmail(mail.html).filter((j) => !seen.has(j.id));
+    listed.forEach((j) => seen.add(j.id));
+    console.log(`[HelloWork] "${mail.subject}" (${mail.date?.toISOString().slice(0, 10) ?? "?"}) : ${listed.length} offre(s).`);
+    jobs.push(...(await helloWorkEmailJobsToScraped(listed, { fetchPages: cli.fetchPages })));
+  }
+
+  let saved = 0;
+  if (cli.dryRun) {
+    jobs.forEach((j, i) =>
+      console.log(
+        `  ${i + 1}. [${j.job_id}] ${j.job_title} @ ${j.company ?? "-"} — ${j.location ?? "-"} | ` +
+          `${j.salary_min ?? "?"}-${j.salary_max ?? "?"} ${j.salary_currency ?? ""}/${j.salary_period ?? "?"} | ` +
+          `publiée ${j.posted_at?.slice(0, 10) ?? "?"} | description ${j.description?.length ?? 0} car.`
+      )
+    );
+  } else if (jobs.length > 0) {
+    saved = await saveJobsToSupabase(createSupabaseStaticClient(), jobs);
+  }
+  console.log(`Terminé. ${cli.dryRun ? `Dry-run : ${jobs.length} offre(s), rien d'enregistré.` : `${saved} nouvelle(s) offre(s) enregistrée(s).`}`);
+  ctx?.setMetrics({ emails: emails.length, jobs_found: jobs.length, jobs_saved: saved, dry_run: cli.dryRun });
+  ctx?.setSummary(cli.dryRun ? `Email alerts dry-run: ${jobs.length} job(s).` : `Email alerts: saved ${saved} new job(s).`);
+}
+
+async function main() {
+  await withTelemetry({ workflowName: "Email Alerts (HelloWork)", workflowId: "scrape_jobs" }, async (ctx) => {
+    await run(ctx);
+  });
+}
+
+main().catch((err) => {
+  console.error("Fatal error in e-mail alerts scraper:", err?.message || err);
+  process.exit(1);
+});

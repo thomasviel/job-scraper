@@ -17,6 +17,9 @@ const PROVIDER_OPTIONS: FilterOption[] = [
   { value: "lever", label: "Lever" },
   { value: "ashby", label: "Ashby" },
   { value: "remote_ok", label: "RemoteOK" },
+  // Fork: French sources
+  { value: "adzuna", label: "Adzuna" },
+  { value: "hellowork", label: "HelloWork" },
   { value: "imported", label: "Imported / Manual" },
 ];
 

@@ -1,0 +1,57 @@
+# Fork addition: reads job alert e-mails (HelloWork for now) from a dedicated mailbox and saves
+# the jobs. Read-only on the mailbox. Does nothing until these repository secrets exist:
+#   EMAIL_IMAP_USER      the dedicated address (e.g. a Gmail address used only for job alerts)
+#   EMAIL_IMAP_PASSWORD  an app password for it (Gmail: Google account > Security > App passwords)
+#   EMAIL_IMAP_HOST      optional, default imap.gmail.com
+name: Email Alerts Scraper
+
+on:
+  schedule:
+    # Every day at 10:05 UTC (11:05 / 12:05 in France), after the morning alert e-mails
+    - cron: "5 10 * * *"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "How many days of e-mails to read"
+        type: string
+        default: "3"
+
+concurrency:
+  group: scrape-email-alerts
+  cancel-in-progress: false
+
+jobs:
+  scrape-email-alerts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: "web/package-lock.json"
+
+      - name: Install dependencies
+        run: npm --prefix web install
+
+      - name: Apply pending database migrations
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npm run migrate
+
+      - name: Read alert e-mails
+        working-directory: web
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          EMAIL_IMAP_USER: ${{ secrets.EMAIL_IMAP_USER }}
+          EMAIL_IMAP_PASSWORD: ${{ secrets.EMAIL_IMAP_PASSWORD }}
+          EMAIL_IMAP_HOST: ${{ secrets.EMAIL_IMAP_HOST }}
+          DAYS: ${{ inputs.days || '3' }}
+        run: npx tsx scripts/scrape-email-alerts.ts --days "$DAYS"
