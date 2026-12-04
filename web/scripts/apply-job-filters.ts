@@ -25,7 +25,7 @@ async function main() {
   for (let from = 0; ; from += 1000) {
     const { data, error } = await supabase
       .from("jobs")
-      .select("job_id, job_title, location, workplace_type")
+      .select("job_id, job_title, location, workplace_type, description, provider")
       .is("is_interested", null)
       .is("application_date", null)
       .eq("is_active", true)

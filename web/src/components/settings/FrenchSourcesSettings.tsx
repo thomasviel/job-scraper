@@ -471,7 +471,7 @@ export function FrenchSourcesSettings() {
                 onChange={(e) => setFilters({ ...filters, keep_remote: e.target.checked })}
                 className="w-4 h-4 accent-indigo-600"
               />
-              Garder les offres en télétravail, quelle que soit la distance
+              Garder les offres 100 % télétravail, quelle que soit la distance (si l&apos;annonce le confirme)
             </label>
             <label className="flex items-center gap-2 text-sm text-slate-700">
               <input

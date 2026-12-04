@@ -19,6 +19,8 @@ export interface FilterableJob {
   job_title?: string | null;
   location?: string | null;
   workplace_type?: string | null;
+  description?: string | null;
+  provider?: string | null;
 }
 
 interface Place {
@@ -113,7 +115,7 @@ export function locateTown(town: string, department: string | null = null): Prom
         withCentre.find((c) => normalize(c.nom) === wanted) ??
         withCentre.find((c) => normalize(c.nom).startsWith(wanted)) ??
         withCentre[0];
-      if (!best) return null;
+      if (!best) return department ? null : await locateDepartment(town);
       const [lon, lat] = best.centre!.coordinates!;
       return { name: best.nom, lat, lon };
     } catch {
@@ -122,6 +124,51 @@ export function locateTown(town: string, department: string | null = null): Prom
   })();
   placeCache.set(key, promise);
   return promise;
+}
+
+/** A department written as the location ("Bouches-du-Rhône"): placed at its most populous town. */
+async function locateDepartment(name: string): Promise<Place | null> {
+  const code = await departmentCode(name);
+  if (!code || /^\d{2}$|^2[AB]$|^97\d$/i.test(name.trim())) return null;
+  try {
+    const params = new URLSearchParams({ codeDepartement: code, fields: "nom,centre,population" });
+    const res = await fetch(`https://geo.api.gouv.fr/communes?${params}`, { signal: AbortSignal.timeout(10000) });
+    if (!res.ok) return null;
+    const list = (await res.json()) as Array<{ nom: string; population?: number; centre?: { coordinates?: [number, number] } }>;
+    const first = list.filter((c) => c.centre?.coordinates).sort((a, b) => (b.population ?? 0) - (a.population ?? 0))[0];
+    if (!first?.centre?.coordinates) return null;
+    const [lon, lat] = first.centre.coordinates;
+    return { name: `${first.nom} (${name})`, lat, lon };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * True when the job is really fully remote.
+ *  - The "remote" tag is trusted when the source sets it from the job's own data (company career
+ *    sites, RemoteOK...), but not for LinkedIn: its Remote filter also returns on-site and hybrid
+ *    jobs ("2 jours de télétravail par semaine"), and the main search tags jobs from keywords.
+ *  - Otherwise the title or location must say remote / télétravail, or the description must say
+ *    the job is fully remote.
+ */
+export function isFullyRemote(job: FilterableJob): boolean {
+  if (job.workplace_type === "remote" && job.provider && job.provider !== "linkedin") return true;
+  const heading = normalize(`${job.job_title || ""} ${job.location || ""}`);
+  if (/ (remote|teletravail|full remote) /.test(heading) && !/ (hybrid|hybride) /.test(heading)) return true;
+  const text = normalize(`${job.job_title || ""} ${job.location || ""} ${job.description || ""}`);
+  return [
+    "full remote", "fully remote", "100 remote", "remote first", "remote only",
+    "100 teletravail", "teletravail complet", "teletravail total", "teletravail integral",
+    "teletravail a 100", "full teletravail", "totalement en teletravail", "entierement en teletravail",
+    "entierement a distance", "100 a distance", "totalement a distance", "poste a distance", "remote from france", "remote in france",
+  ].some((p) => {
+    // "pas de full remote", "non full remote": a negation right before does not count.
+    for (let i = text.indexOf(` ${p} `); i >= 0; i = text.indexOf(` ${p} `, i + 1)) {
+      if (!/ (pas de|pas en|pas du|non|no|not|sans)$/.test(text.slice(0, i))) return true;
+    }
+    return false;
+  });
 }
 
 export function distanceKm(a: Place, b: Place): number {
@@ -150,7 +197,7 @@ export async function buildJobFilter(settings: JobFilterSettings) {
     if (byWord) return `title: ${byWord[0]}`;
 
     if (!center) return null;
-    if (job.workplace_type === "remote" && settings.keep_remote) return null;
+    if (settings.keep_remote && isFullyRemote(job)) return null;
     const parsed = parseTown(job.location || "");
     const place = parsed ? await locateTown(parsed.town, parsed.department) : null;
     if (!place) return settings.keep_unknown_location ? null : `distance: location "${job.location ?? ""}" unknown`;
