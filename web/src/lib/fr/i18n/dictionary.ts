@@ -878,6 +878,11 @@ export const FR_PATTERNS: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^Updated (\d+)m ago$/, (m) => `Mis à jour il y a ${m[1]} min`],
   [/^Updated (\d+)h ago$/, (m) => `Mis à jour il y a ${m[1]} h`],
   [/^(\d+) new jobs? to review$/, (m) => `${m[1]} nouvelle${m[1] === "1" ? "" : "s"} offre${m[1] === "1" ? "" : "s"} à examiner`],
+  // Realtime notifications (src/components/providers/RealtimeJobsProvider.tsx)
+  [/^✨ (\d+) new jobs? discovered$/, (m) => `✨ ${m[1]} nouvelle${m[1] === "1" ? "" : "s"} offre${m[1] === "1" ? "" : "s"} trouvée${m[1] === "1" ? "" : "s"}`],
+  [/^🎯 (\d+) jobs? newly evaluated with AI$/, (m) => `🎯 ${m[1]} offre${m[1] === "1" ? "" : "s"} notée${m[1] === "1" ? "" : "s"} par l'IA`],
+  [/^📄 (\d+) new tailored resumes? ready$/, (m) => `📄 ${m[1]} nouveau${m[1] === "1" ? "" : "x"} CV adapté${m[1] === "1" ? "" : "s"} prêt${m[1] === "1" ? "" : "s"}`],
+  [/^✨ (\d+) new job updates? available$/, (m) => `✨ ${m[1]} mise${m[1] === "1" ? "" : "s"} à jour d'offres disponible${m[1] === "1" ? "" : "s"}`],
   [/^(\d+) jobs$/, (m) => `${m[1]} offres`],
   [/^(\d+) skills$/, (m) => `${m[1]} compétences`],
   [/^(\d+) roles$/, (m) => `${m[1]} postes`],
