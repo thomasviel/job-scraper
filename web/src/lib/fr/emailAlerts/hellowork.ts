@@ -129,6 +129,52 @@ const PERIODS: Record<string, string> = { YEAR: "year", MONTH: "month", WEEK: "w
  * Reads the public job page: "gone" when the job was removed, null when the page cannot be read
  * (the e-mail data is then used).
  */
+/**
+ * HelloWork gives the company's sector in the JobPosting data ("industry": ["Secteur informatique", "ESN"]),
+ * outside the ad text. It is added as a last line of the description so that the company exclusion
+ * ("ESN" in Settings > French sources) and the AI scoring see it.
+ */
+export function helloWorkSectorLine(industry: unknown): string | null {
+  const parts = ([] as unknown[]).concat(industry ?? []).map((v) => decodeEntities(String(v)).trim()).filter(Boolean);
+  return parts.length ? `**Secteur :** ${parts.join(" • ")}` : null;
+}
+
+function withSector(description: string | null, industry: unknown): string | null {
+  const line = helloWorkSectorLine(industry);
+  if (!line) return description;
+  return description ? `${description.trimEnd()}\n\n${line}` : line;
+}
+
+/** Reads only the sector of a HelloWork job page (for jobs saved before it was collected). */
+export async function fetchHelloWorkSector(id: string): Promise<string | null> {
+  try {
+    const res = await fetch(`https://www.hellowork.com/fr-fr/emplois/${id}.html`, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
+        "Accept-Language": "fr-FR,fr;q=0.9",
+      },
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!res.ok) return null;
+    const $ = cheerio.load(await res.text());
+    let line: string | null = null;
+    $('script[type="application/ld+json"]').each((_, s) => {
+      if (line) return;
+      try {
+        const data = JSON.parse($(s).text());
+        const items = Array.isArray(data) ? data : data?.["@graph"] || [data];
+        const posting = items.find((it: any) => it?.["@type"] === "JobPosting");
+        if (posting) line = helloWorkSectorLine(posting.industry);
+      } catch {
+        /* other JSON-LD block */
+      }
+    });
+    return line;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchHelloWorkJobPage(id: string): Promise<Partial<ScrapedJob> | "gone" | null> {
   const url = `https://www.hellowork.com/fr-fr/emplois/${id}.html`;
   try {
@@ -171,7 +217,7 @@ export async function fetchHelloWorkJobPage(id: string): Promise<Partial<Scraped
       job_title: posting.title ? decodeEntities(String(posting.title)) : undefined,
       company: posting.hiringOrganization?.name ? decodeEntities(String(posting.hiringOrganization.name)) : undefined,
       location: city ? `${city}${region ? ` (${region})` : ""}, France` : undefined,
-      description: posting.description ? convertHtmlToMarkdown(String(posting.description)) : null,
+      description: withSector(posting.description ? convertHtmlToMarkdown(String(posting.description)) : null, posting.industry),
       posted_at: posting.datePosted || null,
       salary_min: toAmount(salary?.minValue ?? salary?.value),
       salary_max: toAmount(salary?.maxValue ?? salary?.value),

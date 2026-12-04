@@ -9,10 +9,14 @@ if (fs.existsSync(rootEnv)) dotenv.config({ path: rootEnv });
 
 import { createSupabaseStaticClient } from "../src/utils/supabase/server";
 import { hideFilteredJobs, type FilterableJob } from "../src/lib/fr/jobFilters";
+import { hideExcludedCompanyJobs } from "../src/lib/fr/companyFilter";
+import { fetchHelloWorkSector } from "../src/lib/fr/emailAlerts/hellowork";
 
 /**
- * Fork addition: applies the common filters (distance, excluded title words; Settings > Search >
- * French sources) to the jobs already saved. New jobs are filtered when they are saved.
+ * Fork addition: applies the common filters (distance, excluded title words) and the company
+ * exclusion (Settings > Search > French sources) to the jobs already saved. New jobs are filtered
+ * when they are saved. HelloWork jobs saved before the sector was collected get it first
+ * ("Secteur : ... • ESN"), so the company exclusion can see it.
  * Only jobs not yet reviewed are touched (is_interested empty, not applied).
  *
  *   npx tsx scripts/apply-job-filters.ts --dry-run    # list the jobs that would be hidden
@@ -21,11 +25,11 @@ import { hideFilteredJobs, type FilterableJob } from "../src/lib/fr/jobFilters";
 async function main() {
   const dryRun = process.argv.includes("--dry-run");
   const supabase = createSupabaseStaticClient();
-  const jobs: FilterableJob[] = [];
+  const jobs: (FilterableJob & { company?: string | null })[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await supabase
       .from("jobs")
-      .select("job_id, job_title, location, workplace_type, description, provider")
+      .select("job_id, job_title, company, location, workplace_type, description, provider")
       .is("is_interested", null)
       .is("application_date", null)
       .eq("is_active", true)
@@ -37,6 +41,34 @@ async function main() {
     if (!data || data.length < 1000) break;
   }
   console.log(`${jobs.length} job(s) not reviewed yet.${dryRun ? " Dry run: nothing is changed." : ""}`);
+
+  // HelloWork sector, missing from jobs saved before it was collected.
+  for (const job of jobs) {
+    const id = String(job.job_id).match(/^hellowork_(\d+)$/)?.[1];
+    if (!id || (job.description || "").includes("**Secteur :**")) continue;
+    const line = await fetchHelloWorkSector(id);
+    if (!line) continue;
+    job.description = `${(job.description || "").trimEnd()}\n\n${line}`.trim();
+    console.log(`  + ${job.company ?? "?"} — ${job.job_title ?? "?"} : ${line.replace(/\*/g, "")}`);
+    if (!dryRun) {
+      const { error } = await supabase.from("jobs").update({ description: job.description }).eq("job_id", job.job_id);
+      if (error) console.warn(`  ! ${job.job_id} : ${error.message}`);
+    }
+  }
+
+  const ids = jobs.map((j) => String(j.job_id));
+  if (dryRun) {
+    const { loadFrSourceSettings } = await import("../src/lib/fr/config");
+    const { buildCompanyExclusion } = await import("../src/lib/fr/companyFilter");
+    const settings = (await loadFrSourceSettings(supabase)).companies;
+    const isExcluded = settings.enabled ? buildCompanyExclusion(settings) : null;
+    for (const j of jobs) {
+      const reason = isExcluded?.(j);
+      if (reason) console.log(`  ⊘ Would hide (excluded company): ${j.company} — ${j.job_title} [${reason}]`);
+    }
+  } else {
+    await hideExcludedCompanyJobs(supabase, ids, jobs);
+  }
   const hidden = await hideFilteredJobs(supabase, jobs, { dryRun });
   console.log(`Done. ${hidden} job(s) ${dryRun ? "would be hidden" : "hidden"}.`);
 }
