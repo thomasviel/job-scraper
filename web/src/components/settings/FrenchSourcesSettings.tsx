@@ -40,6 +40,11 @@ interface AtsSettings {
   keep_remote: boolean;
 }
 
+interface LinkedInRemoteSettings {
+  enabled: boolean;
+  location: string;
+}
+
 interface CompanySettings {
   enabled: boolean;
   excluded_companies: string[];
@@ -79,11 +84,19 @@ export function FrenchSourcesSettings() {
   const [esnWordsText, setEsnWordsText] = useState("");
   const [ats, setAts] = useState<AtsSettings | null>(null);
   const [atsText, setAtsText] = useState("");
+  const [liRemote, setLiRemote] = useState<LinkedInRemoteSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
 
-  const applyLoaded = (a: AdzunaPublic, r?: RemoteSettings, c?: CompanySettings, t?: AtsSettings) => {
+  const applyLoaded = (
+    a: AdzunaPublic,
+    r?: RemoteSettings,
+    c?: CompanySettings,
+    t?: AtsSettings,
+    l?: LinkedInRemoteSettings
+  ) => {
+    if (l) setLiRemote(l);
     if (t) {
       setAts(t);
       setAtsText(t.allowed_places.join(", "));
@@ -108,7 +121,7 @@ export function FrenchSourcesSettings() {
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Erreur de chargement");
-        applyLoaded(data.adzuna, data.remote, data.companies, data.ats);
+        applyLoaded(data.adzuna, data.remote, data.companies, data.ats, data.linkedin_remote);
       })
       .catch((err) => setStatus({ ok: false, message: err.message }))
       .finally(() => setLoading(false));
@@ -139,6 +152,7 @@ export function FrenchSourcesSettings() {
             exclude_title_words: toList(excludeText), },
           ...(remote ? { remote: { ...remote, allowed_locations: toList(remoteText) } } : {}),
           ...(ats ? { ats: { ...ats, allowed_places: toList(atsText) } } : {}),
+          ...(liRemote ? { linkedin_remote: liRemote } : {}),
           ...(companies
             ? {
                 companies: {
@@ -152,7 +166,7 @@ export function FrenchSourcesSettings() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erreur d'enregistrement");
-      applyLoaded(data.adzuna, data.remote, data.companies, data.ats);
+      applyLoaded(data.adzuna, data.remote, data.companies, data.ats, data.linkedin_remote);
       setStatus({ ok: true, message: "Sources françaises enregistrées." });
     } catch (err: any) {
       setStatus({ ok: false, message: err.message });
@@ -516,6 +530,38 @@ export function FrenchSourcesSettings() {
             Garder aussi les offres en 100 % télétravail (France ou Europe), où que soit l'entreprise
           </label>
           <p className={hintClass}>Séparez les lieux par des virgules ou des retours à la ligne. Sans effet sur les offres déjà collectées.</p>
+        </div>
+      )}
+
+      {liRemote && (
+        <div className="pt-4 border-t border-slate-100 space-y-3">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <Globe2 className="w-4 h-4 text-indigo-600" /> LinkedIn — 100 % télétravail
+            </h3>
+            <p className={hintClass}>
+              La recherche LinkedIn principale porte sur un seul lieu (Réglages › Recherche) : une offre en 100 %
+              télétravail publiée par une entreprise d'une autre ville n'y apparaît pas. Cette seconde recherche reprend
+              les mêmes intitulés, limitée au 100 % télétravail, sur la zone ci-dessous. Elle partage le quota LinkedIn du jour.
+            </p>
+          </div>
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={liRemote.enabled}
+              onChange={(e) => setLiRemote({ ...liRemote, enabled: e.target.checked })}
+              className="w-4 h-4 accent-indigo-600"
+            />
+            Chercher aussi les offres LinkedIn en 100 % télétravail
+          </label>
+          <input
+            type="text"
+            value={liRemote.location}
+            onChange={(e) => setLiRemote({ ...liRemote, location: e.target.value })}
+            placeholder="France"
+            disabled={!liRemote.enabled}
+            className={inputClass}
+          />
         </div>
       )}
 

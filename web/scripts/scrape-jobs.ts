@@ -23,6 +23,7 @@ import {
   LinkedInFunnelMetrics,
 } from "../src/lib/scraper";
 import { withTelemetry } from "../src/lib/telemetry";
+import { loadLinkedInRemoteConfig } from "../src/lib/fr/linkedinRemote"; // Fork
 
 interface CliArgs {
   source?: "all" | "linkedin" | "careers_future" | "ats" | "remote_ok";
@@ -199,6 +200,39 @@ async function runScraper(ctx?: any) {
         }
       } else {
         console.log("[LinkedIn] No new qualifying jobs found across global funnel.");
+      }
+
+      // Fork: second search, 100 % remote jobs in a wider area (Settings > French sources).
+      const remoteConfig = await loadLinkedInRemoteConfig(supabase, settings.linkedinConfig);
+      const mainTaken = cli.dryRun ? funnelResult.jobs.length : linkedinFunnelMetrics.jobs_saved || 0;
+      const remoteQuota = remainingDailyTarget - mainTaken;
+      if (remoteConfig && remoteQuota <= 0) {
+        console.log(`[LinkedIn Télétravail] Quota LinkedIn du jour déjà atteint (${dailyTarget}) : recherche ignorée.`);
+      } else if (remoteConfig) {
+        console.log(`\n[LinkedIn Télétravail] Recherche 100 % télétravail sur "${remoteConfig.location}" (quota restant : ${remoteQuota})`);
+        const remoteResult = await runLinkedInGlobalFunnel({
+          queries,
+          location: remoteConfig.location,
+          supabase,
+          config: remoteConfig,
+          dailyCap: dailyTarget,
+          remainingQuota: remoteQuota,
+          baseResume,
+          dreamJobProfile: settings.dreamJobProfile,
+          useLlmTriage: Boolean(settings.hasLlmApiKey),
+        });
+        // LinkedIn "Remote" filter: every job of this search is fully remote.
+        const remoteJobs = remoteResult.jobs.map((j) => ({ ...j, workplace_type: "remote" as const }));
+        if (remoteJobs.length === 0) {
+          console.log("[LinkedIn Télétravail] Aucune nouvelle offre retenue.");
+        } else if (!cli.dryRun) {
+          const remoteSaved = await saveJobsToSupabase(supabase, remoteJobs);
+          totalNewJobsSaved += remoteSaved;
+          linkedinFunnelMetrics.jobs_saved = (linkedinFunnelMetrics.jobs_saved || 0) + remoteSaved;
+        } else {
+          console.log(`[Dry-Run] ${remoteJobs.length} offres LinkedIn 100 % télétravail retenues :`);
+          remoteJobs.forEach((j, idx) => console.log(`  ${idx + 1}. [${j.job_id}] ${j.job_title} @ ${j.company} (${j.location})`));
+        }
       }
     }
   } else {

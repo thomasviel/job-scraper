@@ -62,11 +62,19 @@ export interface AtsLocationSettings {
   keep_remote: boolean;
 }
 
+/** Second LinkedIn search: fully remote jobs anywhere in a wider area (the main search covers one city). */
+export interface LinkedInRemoteSettings {
+  enabled: boolean;
+  /** LinkedIn location of the remote-only search, e.g. "France". */
+  location: string;
+}
+
 export interface FrSourceSettings {
   adzuna: AdzunaSettings;
   remote: RemoteLocationSettings;
   companies: CompanyExclusionSettings;
   ats: AtsLocationSettings;
+  linkedin_remote: LinkedInRemoteSettings;
 }
 
 /** Main ESN / IT and engineering consulting firms in France (editable in the settings). */
@@ -132,6 +140,10 @@ export const DEFAULT_FR_SOURCE_SETTINGS: FrSourceSettings = {
     allowed_places: ["France"],
     keep_remote: true,
   },
+  linkedin_remote: {
+    enabled: true,
+    location: "France",
+  },
 };
 
 const SETTINGS_ROW_ID = 1;
@@ -176,6 +188,17 @@ export function normalizeFrSourceSettings(raw: unknown): FrSourceSettings {
     remote: normalizeRemoteSettings((raw as any)?.remote),
     companies: normalizeCompanySettings((raw as any)?.companies),
     ats: normalizeAtsSettings((raw as any)?.ats),
+    linkedin_remote: normalizeLinkedInRemoteSettings((raw as any)?.linkedin_remote),
+  };
+}
+
+function normalizeLinkedInRemoteSettings(raw: unknown): LinkedInRemoteSettings {
+  const d = DEFAULT_FR_SOURCE_SETTINGS.linkedin_remote;
+  const l = (raw ?? {}) as Partial<LinkedInRemoteSettings>;
+  const location = typeof l.location === "string" ? l.location.trim() : "";
+  return {
+    enabled: l.enabled === undefined ? d.enabled : Boolean(l.enabled),
+    location: location || d.location,
   };
 }
 
