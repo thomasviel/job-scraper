@@ -5,6 +5,17 @@ import { callLLM } from "./llm";
  * Extracts visible text and embedded hyperlinks from a PDF buffer using pdfjs-dist.
  */
 export async function extractTextAndLinksFromPdf(pdfBuffer: Buffer): Promise<string> {
+  // Fork fix: pdfjs creates a DOMMatrix when it loads. Outside the browser it takes it from the
+  // optional native @napi-rs/canvas package, which is missing on Vercel ("DOMMatrix is not
+  // defined"). Text extraction never renders, so a minimal stand-in is enough.
+  if (!(globalThis as any).DOMMatrix) {
+    (globalThis as any).DOMMatrix = class DOMMatrix {
+      a = 1; b = 0; c = 0; d = 1; e = 0; f = 0;
+      constructor(init?: number[]) {
+        if (Array.isArray(init) && init.length >= 6) [this.a, this.b, this.c, this.d, this.e, this.f] = init;
+      }
+    };
+  }
   // Use legacy build for Node.js compatibility
   const pdfjsLib = await import("pdfjs-dist/legacy/build/pdf.mjs");
 
