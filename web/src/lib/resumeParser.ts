@@ -16,6 +16,13 @@ export async function extractTextAndLinksFromPdf(pdfBuffer: Buffer): Promise<str
       }
     };
   }
+  // Fork fix: pdfjs loads its worker from a path computed at run time, so Vercel does not ship
+  // the file ("Setting up fake worker failed"). Importing it here gets it shipped, and pdfjs
+  // uses a worker found on globalThis.pdfjsWorker instead of loading it.
+  if (!(globalThis as any).pdfjsWorker) {
+    // @ts-ignore no type declarations for the worker module
+    (globalThis as any).pdfjsWorker = await import("pdfjs-dist/legacy/build/pdf.worker.mjs");
+  }
   // Use legacy build for Node.js compatibility
   const pdfjsLib = await import("pdfjs-dist/legacy/build/pdf.mjs");
 
