@@ -8,7 +8,10 @@
  * Proper nouns (LinkedIn, Gemini, GitHub Actions...), model ids and user data are
  * intentionally not listed.
  */
+import { FR_SCREENS, FR_SCREEN_PATTERNS } from "./screens";
+
 export const FR_EXACT: Record<string, string> = {
+  ...FR_SCREENS,
   // ---------------------------------------------------------------- Navigation & pages
   "Home": "Accueil",
   "Jobs": "Offres",
@@ -875,6 +878,10 @@ export const FR_PATTERNS: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^(\d+)m ago$/, (m) => `il y a ${m[1]} min`],
   [/^(\d+)h ago$/, (m) => `il y a ${m[1]} h`],
   [/^(\d+)d ago$/, (m) => `il y a ${m[1]} j`],
+  // Application status moves: the status label inside is translated too
+  [/^(Moved|Reverted) to (.+)$/, (m) => `${m[1] === "Moved" ? "Déplacé vers" : "Remis à"} « ${FR_EXACT[m[2]] ?? m[2]} »`],
+  [/^(Last scraped|Updated) just now$/, (m) => `${m[1] === "Updated" ? "Mis à jour" : "Dernière collecte"} à l'instant`],
+  [/^(Last scraped|Updated) (\d+)([mhdw]) ago$/, (m) => `${m[1] === "Updated" ? "Mis à jour" : "Dernière collecte"} il y a ${m[2]} ${({ m: "min", h: "h", d: "j", w: "sem." } as Record<string, string>)[m[3]]}`],
   [/^Updated (\d+)m ago$/, (m) => `Mis à jour il y a ${m[1]} min`],
   [/^Updated (\d+)h ago$/, (m) => `Mis à jour il y a ${m[1]} h`],
   [/^(\d+) new jobs? to review$/, (m) => `${m[1]} nouvelle${m[1] === "1" ? "" : "s"} offre${m[1] === "1" ? "" : "s"} à examiner`],
@@ -917,4 +924,6 @@ export const FR_PATTERNS: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^\$([\d.]+) \/ mo \(100% Free\)$/, (m) => `${m[1]} $ / mois (100 % gratuit)`],
   [/^Adzuna: saved (\d+) new job\(s\)\.$/, (m) => `Adzuna : ${m[1]} nouvelle(s) offre(s) enregistrée(s).`],
   [/^Adzuna dry-run: (\d+) job\(s\) would be saved\.$/, (m) => `Adzuna (simulation) : ${m[1]} offre(s) seraient enregistrées.`],
+  // Generated translations of the remaining screens (./screens.ts), after the hand-written ones
+  ...FR_SCREEN_PATTERNS,
 ];
