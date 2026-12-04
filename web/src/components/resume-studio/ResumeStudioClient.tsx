@@ -13,6 +13,7 @@ import {
 import { ResumeFormFields } from "@/components/resume/ResumeFormFields";
 import ResumePreviewCanvas from "@/components/resume/ResumePreviewCanvas";
 import ResumeStyleSidebar from "./ResumeStyleSidebar";
+import ImportResumeButton from "@/components/fr/ImportResumeButton";
 import {
   Download,
   Save,
@@ -654,6 +655,7 @@ export default function ResumeStudioClient({
 
         {/* Right: Primary Action Button */}
         <div className="flex items-center gap-2">
+          <ImportResumeButton />
           <button
             type="button"
             disabled={isDownloading}
