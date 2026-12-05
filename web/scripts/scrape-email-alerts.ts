@@ -14,9 +14,11 @@ import type { ScrapedJob } from "../src/lib/scraper/types";
 import { withTelemetry } from "../src/lib/telemetry";
 import { fetchAlertEmails, mailboxConfigured, readEmlFiles, type AlertEmail } from "../src/lib/fr/emailAlerts/mailbox";
 import { helloWorkEmailJobsToScraped, isHelloWorkEmail, parseHelloWorkEmail } from "../src/lib/fr/emailAlerts/hellowork";
+import { adzunaEmailJobsToScraped, adzunaTitleRejection, isAdzunaEmail, parseAdzunaEmail } from "../src/lib/fr/emailAlerts/adzuna";
+import { loadFrSourceSettings } from "../src/lib/fr/config";
 
 /**
- * Job alert e-mails (fork addition): HelloWork for now.
+ * Job alert e-mails (fork addition): HelloWork and Adzuna.
  *
  *   npx tsx scripts/scrape-email-alerts.ts                       # read the mailbox (EMAIL_IMAP_* env), save jobs
  *   npx tsx scripts/scrape-email-alerts.ts --days 7              # look further back (default 3 days)
@@ -40,7 +42,7 @@ function parseArgs() {
 
 async function run(ctx?: { setMetrics: (m: Record<string, any>) => void; setSummary: (s: string) => void }) {
   const cli = parseArgs();
-  console.log("=================== Alertes e-mail (HelloWork) ===================");
+  console.log("=================== Alertes e-mail (HelloWork, Adzuna) ===================");
 
   let emails: AlertEmail[];
   if (cli.files.length > 0) {
@@ -50,13 +52,35 @@ async function run(ctx?: { setMetrics: (m: Record<string, any>) => void; setSumm
     ctx?.setSummary("Mailbox not configured.");
     return;
   } else {
-    emails = await fetchAlertEmails(cli.days, isHelloWorkEmail);
+    emails = await fetchAlertEmails(cli.days, (from) => isHelloWorkEmail(from) || isAdzunaEmail(from));
   }
-  console.log(`[E-mails] ${emails.length} e-mail(s) HelloWork sur ${cli.files.length ? "les fichiers donnés" : `les ${cli.days} derniers jours`}.`);
+  console.log(`[E-mails] ${emails.length} e-mail(s) d'alerte sur ${cli.files.length ? "les fichiers donnés" : `les ${cli.days} derniers jours`}.`);
+
+  // Adzuna alerts follow the title rules of the Adzuna search (Settings > French sources > Adzuna).
+  let adzunaRules: Parameters<typeof adzunaTitleRejection>[1] | null = null;
+  if (emails.some((m) => isAdzunaEmail(m.from))) {
+    try {
+      adzunaRules = (await loadFrSourceSettings(createSupabaseStaticClient())).adzuna;
+    } catch (err: any) {
+      console.warn(`[Adzuna] Réglages illisibles, pas de filtre de titre : ${err?.message || err}`);
+    }
+  }
 
   const jobs: ScrapedJob[] = [];
   const seen = new Set<string>();
   for (const mail of emails) {
+    if (isAdzunaEmail(mail.from)) {
+      const listed = parseAdzunaEmail(mail.html).filter((j) => !seen.has(`adzuna_${j.id}`));
+      listed.forEach((j) => seen.add(`adzuna_${j.id}`));
+      const kept = listed.filter((j) => {
+        const reason = adzunaRules ? adzunaTitleRejection(j.title, adzunaRules) : null;
+        if (reason) console.log(`  - Ignorée : ${j.title} (${reason})`);
+        return !reason;
+      });
+      console.log(`[Adzuna] "${mail.subject}" (${mail.date?.toISOString().slice(0, 10) ?? "?"}) : ${listed.length} offre(s), ${kept.length} retenue(s).`);
+      jobs.push(...adzunaEmailJobsToScraped(kept));
+      continue;
+    }
     if (!isHelloWorkEmail(mail.from)) continue;
     // The welcome e-mail lists generic suggestions, not the person's alerts.
     if (/^\s*bienvenue\b/i.test(mail.subject)) {
@@ -87,7 +111,7 @@ async function run(ctx?: { setMetrics: (m: Record<string, any>) => void; setSumm
 }
 
 async function main() {
-  await withTelemetry({ workflowName: "Email Alerts (HelloWork)", workflowId: "scrape_jobs" }, async (ctx) => {
+  await withTelemetry({ workflowName: "Email Alerts (HelloWork, Adzuna)", workflowId: "scrape_jobs" }, async (ctx) => {
     await run(ctx);
   });
 }

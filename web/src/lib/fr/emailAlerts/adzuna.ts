@@ -1,0 +1,119 @@
+/**
+ * Fork addition: Adzuna job alert e-mails (adzuna.fr > "Créer une alerte").
+ *
+ * Each job of the e-mail has a title, labels ("TÉLÉTRAVAIL"...) and "Company - Town", behind a
+ * tracking link (adzuna.fr/land/ad/<id>?...). That link is NEVER opened: only the job id is read
+ * from it. The id is the one of the Adzuna API, so a job seen by both is saved once (adzuna_<id>).
+ * The job page (adzuna.fr/details/<id>) refuses automated reads, so these jobs have no description:
+ * the saved link lets the person read the ad.
+ *
+ * The same title rules as the Adzuna API search apply (Settings > French sources > Adzuna:
+ * required and excluded title words), since alerts also list unrelated jobs ("Aide à domicile" for
+ * an "aide comptable" alert).
+ */
+import * as cheerio from "cheerio";
+import type { ScrapedJob } from "@/lib/scraper/types";
+import type { AdzunaSettings } from "../config";
+import { normalizeLocationText } from "@/lib/setup/geoLocations";
+
+export function isAdzunaEmail(from: string): boolean {
+  return /@(?:[\w-]+\.)*adzuna\.(?:fr|com|co\.uk)\b/i.test(from);
+}
+
+/** One job as listed in the e-mail. */
+export interface AdzunaEmailJob {
+  id: string;
+  title: string;
+  company: string | null;
+  location: string | null;
+  labels: string[];
+  /** Salary as written in the e-mail ("De 12.51 à 13.5 € (Euros) par heure"), when given. */
+  salary: string | null;
+  /** Job board the ad comes from (partner logo), e.g. "Meteojob". */
+  board: string | null;
+}
+
+const clean = (s: string) => s.replace(/\s+/g, " ").trim();
+
+function jobIdFromHref(href: string): string | null {
+  return href.match(/adzuna\.[a-z.]+\/(?:land\/ad|details)\/(\d+)/)?.[1] ?? null;
+}
+
+/** Lists the jobs of an Adzuna alert e-mail (HTML body). */
+export function parseAdzunaEmail(html: string): AdzunaEmailJob[] {
+  const $ = cheerio.load(html);
+  const jobs = new Map<string, AdzunaEmailJob>();
+
+  $("h2 a[href]").each((_, a) => {
+    const id = jobIdFromHref($(a).attr("href") || "");
+    const title = clean($(a).text());
+    if (!id || !title || jobs.has(id)) return;
+
+    const cell = $(a).closest("td");
+    const labels = cell
+      .find("table span")
+      .map((__, s) => clean($(s).text()))
+      .get()
+      .filter((l) => l && !/meilleur emploi correspondant|^nouveau$|candidature simplifi/i.test(l));
+    // "Company - Town[, 49220, France, 49220][ - 13.5 - 13.5 € (Euros) par heure ...]": the text
+    // before the "Voir l'annonce" link. Company names may hold " - " too ("WINSEARCH - NANTES AEC").
+    const line = clean(
+      (cell.find("p").first().html() || "")
+        .split(/<br\s*\/?>/i)[0]
+        .replace(/<[^>]+>/g, " ")
+    );
+    const parts = cheerio.load(`<p>${line}</p>`)("p").text().trim().split(" - ");
+    const salaryAt = parts.findIndex((p, i) => i > 0 && (/^[\d.,]+$/.test(p.trim()) || /€/.test(p)));
+    const salaryParts = salaryAt > 0 ? parts.splice(salaryAt) : [];
+    const salary =
+      salaryParts.find((p) => /€/.test(p))?.replace(/\s*eur per \w+\s*$/i, "").trim() || null;
+    const rawLocation = parts.length > 1 ? parts.pop()!.trim() : parts.pop()?.trim() || "";
+    const company = parts.join(" - ").trim() || null;
+    // "Le Lion-d'Angers, 49220, France, 49220" -> "Le Lion-d'Angers (49)"
+    const postcode = rawLocation.match(/\b(\d{5})\b/)?.[1];
+    const town = rawLocation.split(",")[0].trim();
+    const location = (postcode ? `${town} (${postcode.slice(0, 2)})` : rawLocation) || null;
+    const board = cell.next("td").find("img[alt]").attr("alt")?.trim() || null;
+
+    jobs.set(id, { id, title, company, location, labels, salary, board });
+  });
+  return [...jobs.values()];
+}
+
+/** Title rules of the Adzuna settings: null when kept, else the reason. */
+export function adzunaTitleRejection(title: string, settings: Pick<AdzunaSettings, "required_title_words" | "exclude_title_words">): string | null {
+  const norm = ` ${normalizeLocationText(title)} `;
+  const has = (w: string) => norm.includes(` ${w}`);
+  const required = settings.required_title_words.map((w) => normalizeLocationText(w)).filter(Boolean);
+  const excluded = settings.exclude_title_words.map((w) => normalizeLocationText(w)).filter(Boolean);
+  if (required.length > 0 && !required.some(has)) return "no required title word";
+  const hit = excluded.find(has);
+  return hit ? `excluded title word "${hit}"` : null;
+}
+
+export function adzunaEmailJobsToScraped(listed: AdzunaEmailJob[]): ScrapedJob[] {
+  return listed.map((j) => ({
+    job_id: `adzuna_${j.id}`,
+    company: j.company,
+    job_title: j.title,
+    level: null,
+    location: j.location,
+    description: [
+      j.labels.length ? `**${j.labels.map((l) => l.charAt(0) + l.slice(1).toLowerCase()).join(" · ")}** (selon Adzuna)` : null,
+      j.salary ? `Salaire : ${j.salary}` : null,
+      `Offre reçue par une alerte e-mail Adzuna${j.board ? `, publiée sur ${j.board}` : ""}.`,
+      "_Pas de texte d'annonce dans l'e-mail : le détail est sur le lien de l'annonce._",
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+    provider: "adzuna",
+    posted_at: null,
+    salary_min: null,
+    salary_max: null,
+    salary_currency: null,
+    salary_period: null,
+    // Adzuna's "Télétravail" label is often partial remote: not trusted as fully remote.
+    workplace_type: null,
+    application_url: `https://www.adzuna.fr/details/${j.id}`,
+  }));
+}
