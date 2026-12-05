@@ -701,12 +701,8 @@ export function FrenchSourcesSettings() {
               onChange={(e) => setDailyBoost({ enabled: e.target.checked })}
               className="w-4 h-4 accent-indigo-600"
             />
-            Afficher chaque jour sur l&apos;accueil une blague, un encouragement ou un point sur la recherche
+            Afficher chaque jour sur l&apos;accueil un encouragement ou un point sur la recherche
           </label>
-          <p className={hintClass}>
-            Les blagues viennent de Blagues API (blagues-api.fr, catégorie « générale » uniquement) si la variable
-            BLAGUES_API_TOKEN est définie sur Vercel ; sinon, seuls les encouragements et le point sur la recherche s&apos;affichent.
-          </p>
         </div>
       )}
 

@@ -1,18 +1,14 @@
 /**
  * Fork addition: the "message du jour" of the home page (Settings > French sources > Message du jour).
  *
- * One message per day (Paris date), rotating between three kinds:
- *   - a joke from Blagues API (blagues-api.fr), "global" type only: no dark, borderline, "beauf"
- *     or blonde jokes. Needs BLAGUES_API_TOKEN (server env); fetched once per day (cached).
+ * One message per day (Paris date), alternating between:
  *   - an encouragement from the list below (written for this app);
  *   - a progress note from the person's own data (applications this week, new jobs).
- * When a kind is unavailable (no token, API down, nothing to say), an encouragement is shown.
+ * When there is nothing encouraging to say about the progress, an encouragement is shown.
  */
-import { unstable_cache } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type DailyBoost =
-  | { kind: "joke"; text: string; answer: string }
   | { kind: "encouragement"; text: string }
   | { kind: "progress"; text: string };
 
@@ -71,39 +67,6 @@ function pick<T>(list: T[], index: number): T {
   return list[(index * 7 + 3) % list.length];
 }
 
-interface BlagueApiJoke {
-  joke?: string;
-  answer?: string;
-  type?: string;
-}
-
-/** One "global" joke per Paris day, cached for the day; null without token or on error. */
-async function jokeOfTheDay(date: string): Promise<{ text: string; answer: string } | null> {
-  const token = process.env.BLAGUES_API_TOKEN;
-  if (!token) return null;
-  const load = unstable_cache(
-    async () => {
-      const res = await fetch("https://www.blagues-api.fr/api/type/global/random", {
-        headers: { Authorization: `Bearer ${token}` },
-        signal: AbortSignal.timeout(5000),
-        cache: "no-store",
-      });
-      if (!res.ok) throw new Error(`Blagues API HTTP ${res.status}`);
-      const data = (await res.json()) as BlagueApiJoke;
-      if (data.type !== "global" || !data.joke || !data.answer) throw new Error("Blagues API: unexpected joke");
-      return { text: data.joke.trim(), answer: data.answer.trim() };
-    },
-    ["fr-daily-joke", date],
-    { revalidate: 86_400 }
-  );
-  try {
-    return await load();
-  } catch (err: any) {
-    console.warn(`[DailyBoost] Blague indisponible : ${err?.message || err}`);
-    return null;
-  }
-}
-
 /** A progress note from the person's data, or null when there is nothing encouraging to say. */
 async function progressNote(supabase: SupabaseClient): Promise<string | null> {
   const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
@@ -127,17 +90,14 @@ async function progressNote(supabase: SupabaseClient): Promise<string | null> {
 }
 
 export async function getDailyBoost(supabase: SupabaseClient, now = new Date()): Promise<DailyBoost> {
-  const { index, date } = parisDay(now);
+  const { index } = parisDay(now);
   const encouragement: DailyBoost = { kind: "encouragement", text: pick(ENCOURAGEMENTS, index) };
-  const kind = (["joke", "encouragement", "progress"] as const)[index % 3];
-
-  if (kind === "joke") {
-    const joke = await jokeOfTheDay(date);
-    return joke ? { kind: "joke", ...joke } : encouragement;
-  }
-  if (kind === "progress") {
+  // Even days: progress note; odd days: encouragement. The list index uses index/2 so that
+  // consecutive encouragement days still walk through the whole list.
+  const encouragement2: DailyBoost = { kind: "encouragement", text: pick(ENCOURAGEMENTS, Math.floor(index / 2)) };
+  if (index % 2 === 0) {
     const text = await progressNote(supabase).catch(() => null);
     return text ? { kind: "progress", text } : encouragement;
   }
-  return encouragement;
+  return encouragement2;
 }
