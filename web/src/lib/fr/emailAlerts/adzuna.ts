@@ -2,8 +2,8 @@
  * Fork addition: Adzuna job alert e-mails (adzuna.fr > "Créer une alerte").
  *
  * Each job of the e-mail has a title, labels ("TÉLÉTRAVAIL"...) and "Company - Town", behind a
- * tracking link (adzuna.fr/land/ad/<id>?...). That link is NEVER opened: only the job id is read
- * from it. The id is the one of the Adzuna API, so a job seen by both is saved once (adzuna_<id>).
+ * tracking link (adzuna.fr/land/ad/<id>?..., or adzuna.fr/search?...&topdoc_id=<id>). That link is
+ * NEVER opened: only the job id is read from it. The id is the one of the Adzuna API, so a job seen by both is saved once (adzuna_<id>).
  * The job page (adzuna.fr/details/<id>) refuses automated reads, so these jobs have no description:
  * the saved link lets the person read the ad.
  *
@@ -35,8 +35,16 @@ export interface AdzunaEmailJob {
 
 const clean = (s: string) => s.replace(/\s+/g, " ").trim();
 
+/**
+ * Job id of a link: adzuna.fr/land/ad/<id>?..., or a search link carrying it in topdoc_id
+ * (adzuna.fr/search?q=...&topdoc_id=<id>, used by some alerts for the listed jobs).
+ */
 function jobIdFromHref(href: string): string | null {
-  return href.match(/adzuna\.[a-z.]+\/(?:land\/ad|details)\/(\d+)/)?.[1] ?? null;
+  return (
+    href.match(/adzuna\.[a-z.]+\/(?:land\/ad|details)\/(\d+)/)?.[1] ??
+    (/adzuna\.[a-z.]+\/search\?/.test(href) ? href.match(/[?&]topdoc_id=(\d+)/)?.[1] : undefined) ??
+    null
+  );
 }
 
 /** Lists the jobs of an Adzuna alert e-mail (HTML body). */
@@ -63,10 +71,22 @@ export function parseAdzunaEmail(html: string): AdzunaEmailJob[] {
         .replace(/<[^>]+>/g, " ")
     );
     const parts = cheerio.load(`<p>${line}</p>`)("p").text().trim().split(" - ");
-    const salaryAt = parts.findIndex((p, i) => i > 0 && (/^[\d.,]+$/.test(p.trim()) || /€/.test(p)));
+    // Salary: "13.5 - 13.5 € (Euros) par heure", "37 000,00 - 42 000,00 EUR", "425 eur per day".
+    const isMoney = (p: string) => /^[\d\s.,]+$/.test(p.trim()) || /€|\beur\b/i.test(p);
+    const salaryAt = parts.findIndex((p, i) => i > 0 && isMoney(p));
     const salaryParts = salaryAt > 0 ? parts.splice(salaryAt) : [];
+    const PER: Record<string, string> = { hour: "heure", day: "jour", month: "mois", year: "an", annum: "an" };
+    const salaryText = salaryParts.some((p) => /€/.test(p))
+      ? salaryParts.find((p) => /€/.test(p))!
+      : salaryParts.join(" - ");
     const salary =
-      salaryParts.find((p) => /€/.test(p))?.replace(/\s*eur per \w+\s*$/i, "").trim() || null;
+      salaryText
+        // "13.5 € (Euros) par heure eur per hour": the English unit is dropped when € is already there.
+        .replace(/\s*eur per (\w+)\s*$/i, (_, u: string) => (/€/.test(salaryText) ? "" : ` € par ${PER[u.toLowerCase()] ?? u}`))
+        .replace(/\s*\(Euros\)/i, "")
+        .replace(/\s*\bEUR\b\s*$/, " €")
+        .replace(/\s+/g, " ")
+        .trim() || null;
     const rawLocation = parts.length > 1 ? parts.pop()!.trim() : parts.pop()?.trim() || "";
     const company = parts.join(" - ").trim() || null;
     // "Le Lion-d'Angers, 49220, France, 49220" -> "Le Lion-d'Angers (49)"
