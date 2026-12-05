@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import fs from "fs";
 import path from "path";
-import { requireBasicAuth } from "@/lib/fr/basicAuth"; // Fork: password protection
+import { requireBasicAuth } from "@/lib/fr/basicAuth"; // Fork: password protection (until accounts are set)
+import { checkAccess } from "@/lib/fr/accessGate"; // Fork: personal accounts + access log
 
 function isSupabaseConfigured(): boolean {
   if (process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL) {
@@ -36,9 +37,16 @@ function isSupabaseConfigured(): boolean {
   return false;
 }
 
-export function proxy(request: NextRequest) {
-  const denied = requireBasicAuth(request); // Fork: see src/lib/fr/basicAuth.ts
-  if (denied) return denied;
+// Fork: login and access log first (src/lib/fr/accessGate.ts), then upstream's routing.
+export async function proxy(request: NextRequest) {
+  const access = await checkAccess(request, requireBasicAuth);
+  if (access.deny) return access.deny;
+  const response = upstreamProxy(request);
+  await access.decorate(response);
+  return response;
+}
+
+function upstreamProxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // 1. Allow internal Next.js assets, public files, and all API endpoints

@@ -15,6 +15,7 @@ import {
   Settings,
   Flame,
 } from "lucide-react";
+import AccountMenu from "@/components/fr/AccountMenu"; // Fork: admin log link + logout
 
 export default function Navbar() {
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
@@ -22,7 +23,8 @@ export default function Navbar() {
   const [searchMode, setSearchMode] = useState<"get_hired_fast" | "dream_hunter">("get_hired_fast");
   const pathname = usePathname();
 
-  const isSetup = pathname === "/setup" || pathname.startsWith("/setup/");
+  // Fork: no nav bar on the login page either
+  const isSetup = pathname === "/setup" || pathname.startsWith("/setup/") || pathname === "/login";
 
   // Fetch active search mode
   useEffect(() => {
@@ -141,6 +143,7 @@ export default function Navbar() {
                     isActive={isItemActive(item.href)}
                   />
                 ))}
+                <AccountMenu />
               </div>
 
               {/* Strategy Mode Pill */}
@@ -218,6 +221,7 @@ export default function Navbar() {
                 onClick={() => setIsMenuOpen(false)}
               />
             ))}
+            <AccountMenu mobile onNavigate={() => setIsMenuOpen(false)} />
             <div className="pt-2 mt-2 border-t border-gray-100 px-4 pb-1">
               <Link
                 href="/settings?tab=dream"
