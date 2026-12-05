@@ -876,6 +876,21 @@ const MONTHS: Record<string, string> = {
 
 export const FR_PATTERNS: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^(\d+)m ago$/, (m) => `il y a ${m[1]} min`],
+  // Home page summary: "22 new jobs to review · 5 top matches · 1 tailored resume ready"
+  [
+    /^\d+ (?:new jobs? to review|top match(?:es)?|tailored resumes? ready)(?: · \d+ (?:new jobs? to review|top match(?:es)?|tailored resumes? ready))*$/,
+    (m) =>
+      m[0]
+        .split(" · ")
+        .map((part) => {
+          const n = Number(part.match(/^\d+/)?.[0] ?? 0);
+          const s = n > 1 ? "s" : "";
+          if (/new job/.test(part)) return `${n} nouvelle${s} offre${s} à examiner`;
+          if (/top match/.test(part)) return `${n} meilleure${s} offre${s}`;
+          return `${n} CV adapté${s} prêt${s}`;
+        })
+        .join(" · "),
+  ],
   [/^(\d+)h ago$/, (m) => `il y a ${m[1]} h`],
   [/^(\d+)d ago$/, (m) => `il y a ${m[1]} j`],
   // Application status moves: the status label inside is translated too
