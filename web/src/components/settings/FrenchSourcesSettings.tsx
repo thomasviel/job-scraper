@@ -98,6 +98,7 @@ export function FrenchSourcesSettings() {
   const [liRemote, setLiRemote] = useState<LinkedInRemoteSettings | null>(null);
   const [filters, setFilters] = useState<FilterSettings | null>(null);
   const [filterWordsText, setFilterWordsText] = useState("");
+  const [dailyBoost, setDailyBoost] = useState<{ enabled: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
@@ -108,8 +109,10 @@ export function FrenchSourcesSettings() {
     c?: CompanySettings,
     t?: AtsSettings,
     l?: LinkedInRemoteSettings,
-    f?: FilterSettings
+    f?: FilterSettings,
+    g?: { enabled: boolean }
   ) => {
+    if (g) setDailyBoost(g);
     if (l) setLiRemote(l);
     if (f) {
       setFilters(f);
@@ -139,7 +142,7 @@ export function FrenchSourcesSettings() {
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Erreur de chargement");
-        applyLoaded(data.adzuna, data.remote, data.companies, data.ats, data.linkedin_remote, data.filters);
+        applyLoaded(data.adzuna, data.remote, data.companies, data.ats, data.linkedin_remote, data.filters, data.daily_boost);
       })
       .catch((err) => setStatus({ ok: false, message: err.message }))
       .finally(() => setLoading(false));
@@ -171,6 +174,7 @@ export function FrenchSourcesSettings() {
           ...(remote ? { remote: { ...remote, allowed_locations: toList(remoteText) } } : {}),
           ...(ats ? { ats: { ...ats, allowed_places: toList(atsText) } } : {}),
           ...(liRemote ? { linkedin_remote: liRemote } : {}),
+          ...(dailyBoost ? { daily_boost: dailyBoost } : {}),
           ...(filters ? { filters: { ...filters, excluded_title_words: toList(filterWordsText) } } : {}),
           ...(companies
             ? {
@@ -185,7 +189,7 @@ export function FrenchSourcesSettings() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erreur d'enregistrement");
-      applyLoaded(data.adzuna, data.remote, data.companies, data.ats, data.linkedin_remote, data.filters);
+      applyLoaded(data.adzuna, data.remote, data.companies, data.ats, data.linkedin_remote, data.filters, data.daily_boost);
       setStatus({ ok: true, message: "Sources françaises enregistrées." });
     } catch (err: any) {
       setStatus({ ok: false, message: err.message });
@@ -684,6 +688,25 @@ export function FrenchSourcesSettings() {
             disabled={!liRemote.enabled}
             className={inputClass}
           />
+        </div>
+      )}
+
+      {dailyBoost && (
+        <div className="pt-4 border-t border-slate-100 space-y-3">
+          <h3 className="text-sm font-bold text-slate-900">Message du jour</h3>
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={dailyBoost.enabled}
+              onChange={(e) => setDailyBoost({ enabled: e.target.checked })}
+              className="w-4 h-4 accent-indigo-600"
+            />
+            Afficher chaque jour sur l&apos;accueil une blague, un encouragement ou un point sur la recherche
+          </label>
+          <p className={hintClass}>
+            Les blagues viennent de Blagues API (blagues-api.fr, catégorie « générale » uniquement) si la variable
+            BLAGUES_API_TOKEN est définie sur Vercel ; sinon, seuls les encouragements et le point sur la recherche s&apos;affichent.
+          </p>
         </div>
       )}
 

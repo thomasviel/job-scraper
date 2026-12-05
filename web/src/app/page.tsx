@@ -16,6 +16,7 @@ import KpiCards from "@/components/dashboard/KpiCards";
 import PipelineFunnel from "@/components/dashboard/PipelineFunnel";
 import TopMatchesPreview from "@/components/dashboard/TopMatchesPreview";
 import ActivityChart from "@/components/dashboard/ActivityChart";
+import DailyBoost from "@/components/fr/DailyBoost";
 
 export const dynamic = "force-dynamic";
 
@@ -114,6 +115,9 @@ export default async function Home() {
           </Link>
         </div>
       )}
+
+      {/* Fork: daily joke / encouragement / progress note (Settings > French sources) */}
+      <DailyBoost />
 
       <DashboardHero
         userName={profile?.name ?? null}

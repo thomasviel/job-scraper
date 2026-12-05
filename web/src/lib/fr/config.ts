@@ -89,7 +89,13 @@ export interface JobFilterSettings {
 /** Suggested title words for someone looking for a job, not a training contract. */
 export const SUGGESTED_EXCLUDED_TITLE_WORDS: string[] = ["stage", "stagiaire", "alternance", "alternant", "alternante", "apprenti", "apprentie", "apprentissage"];
 
+/** Fork: a daily message on the home page (joke, encouragement or progress), to keep spirits up. */
+export interface DailyBoostSettings {
+  enabled: boolean;
+}
+
 export interface FrSourceSettings {
+  daily_boost: DailyBoostSettings;
   adzuna: AdzunaSettings;
   filters: JobFilterSettings;
   remote: RemoteLocationSettings;
@@ -131,6 +137,7 @@ export const DEFAULT_REMOTE_ALLOWED_LOCATIONS: string[] = [
 ];
 
 export const DEFAULT_FR_SOURCE_SETTINGS: FrSourceSettings = {
+  daily_boost: { enabled: false },
   adzuna: {
     enabled: false,
     app_id: "",
@@ -220,6 +227,7 @@ export function normalizeFrSourceSettings(raw: unknown): FrSourceSettings {
     ats: normalizeAtsSettings((raw as any)?.ats),
     linkedin_remote: normalizeLinkedInRemoteSettings((raw as any)?.linkedin_remote),
     filters: normalizeFilterSettings((raw as any)?.filters),
+    daily_boost: { enabled: Boolean((raw as any)?.daily_boost?.enabled) },
   };
 }
 
