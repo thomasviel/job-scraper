@@ -76,6 +76,10 @@ export function RealtimeJobsProvider({ children }: RealtimeJobsProviderProps) {
     customized: 0,
   });
 
+  // Fork: new jobs are tracked by id. Scrapers save a job, then the fork's filters may hide it at
+  // once (is_interested = false); such a job must not stay counted as new.
+  const newJobIdsRef = useRef<Set<string>>(new Set());
+
   const markJobMutated = useCallback((jobId: string) => {
     if (!jobId) return;
     recentlyMutatedJobIds.current.add(jobId);
@@ -96,6 +100,7 @@ export function RealtimeJobsProvider({ children }: RealtimeJobsProviderProps) {
       setPendingCount(0);
       setPendingMessage("");
       accumulatedEventsRef.current = { inserts: 0, scored: 0, customized: 0 };
+      newJobIdsRef.current.clear();
     }
   }, [router]);
 
@@ -104,6 +109,7 @@ export function RealtimeJobsProvider({ children }: RealtimeJobsProviderProps) {
     setPendingCount(0);
     setPendingMessage("");
     accumulatedEventsRef.current = { inserts: 0, scored: 0, customized: 0 };
+      newJobIdsRef.current.clear();
   }, []);
 
   useEffect(() => {
@@ -135,11 +141,14 @@ export function RealtimeJobsProvider({ children }: RealtimeJobsProviderProps) {
           }
 
           if (payload.eventType === "INSERT") {
-            if (newRow && newRow.is_active !== false) {
-              accumulatedEventsRef.current.inserts += 1;
+            if (newRow && newRow.is_active !== false && newRow.is_interested !== false && targetJobId) {
+              newJobIdsRef.current.add(String(targetJobId));
             }
           } else if (payload.eventType === "UPDATE") {
-            if (
+            if (newRow?.is_interested === false || newRow?.is_active === false) {
+              // Hidden by a filter, ignored or expired: not a new job (any more).
+              newJobIdsRef.current.delete(String(targetJobId));
+            } else if (
               newRow?.customized_resume_id &&
               (!oldRow || !oldRow.customized_resume_id)
             ) {
@@ -153,9 +162,8 @@ export function RealtimeJobsProvider({ children }: RealtimeJobsProviderProps) {
                 oldRow.resume_score !== newRow.resume_score)
             ) {
               accumulatedEventsRef.current.scored += 1;
-            } else {
-              accumulatedEventsRef.current.inserts += 1;
             }
+            // Fork: other edits (description repaired, sector added...) are not new jobs.
           }
 
           // Debounce updates by 2s to group batch jobs
@@ -164,10 +172,17 @@ export function RealtimeJobsProvider({ children }: RealtimeJobsProviderProps) {
           }
 
           debounceTimerRef.current = setTimeout(() => {
+            accumulatedEventsRef.current.inserts = newJobIdsRef.current.size;
             const { inserts, scored, customized } =
               accumulatedEventsRef.current;
             const total = inserts + scored + customized;
-            if (total === 0) return;
+            if (total === 0) {
+              // Everything announced so far was hidden by the filters.
+              setHasUpdates(false);
+              setPendingCount(0);
+              setPendingMessage("");
+              return;
+            }
 
             let type: RealtimeUpdateType = "general";
             let msg = "";
