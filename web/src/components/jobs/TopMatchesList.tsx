@@ -339,6 +339,19 @@ export default function TopMatchesList({
     router.push(`/jobs/${job_id}/resumes/${resume_id}?${params.toString()}`);
   };
 
+  // Fork: on phones the details pane sits below the whole list, so a tap opens the job's own page
+  // (it has a "Back" link to this list) instead of selecting it out of sight.
+  const handleJobClick = (job: Job) => {
+    if (typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.set("selectedJobId", job.job_id);
+      const back = `${window.location.pathname}?${params.toString()}`;
+      router.push(`/jobs/${job.job_id}?source=${encodeURIComponent(back)}`);
+      return;
+    }
+    handleJobSelect(job);
+  };
+
   const handleJobSelect = (job: Job) => {
     setSelectedJob(mergedJob(job));
     const params = new URLSearchParams(searchParams.toString());
@@ -721,7 +734,7 @@ export default function TopMatchesList({
                 return (
                   <li
                     key={job.job_id}
-                    onClick={() => handleJobSelect(job)}
+                    onClick={() => handleJobClick(job)}
                     className={`p-3.5 sm:p-4 cursor-pointer transition-all duration-150 ${
                       isSelected
                         ? "bg-indigo-50/40 border-l-[3px] border-l-indigo-600 shadow-2xs"
@@ -863,7 +876,8 @@ export default function TopMatchesList({
       </div>
 
       {/* Right Column: Clean Job Details & Action Center */}
-      <div className="w-full lg:flex-1 bg-white overflow-y-auto">
+      {/* Fork: hidden on phones, where a tap opens the job's page (handleJobClick) */}
+      <div className="hidden lg:block w-full lg:flex-1 bg-white overflow-y-auto">
         {selectedJob ? (
           <div className="h-full flex flex-col">
             {/* Sticky Header: Metadata & Clean Actions */}

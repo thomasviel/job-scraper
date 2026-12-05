@@ -11,12 +11,14 @@ import { createSupabaseStaticClient } from "../src/utils/supabase/server";
 import { hideFilteredJobs, type FilterableJob } from "../src/lib/fr/jobFilters";
 import { hideExcludedCompanyJobs } from "../src/lib/fr/companyFilter";
 import { fetchHelloWorkSector } from "../src/lib/fr/emailAlerts/hellowork";
+import { convertHtmlToMarkdown } from "../src/lib/scraper/html-to-markdown";
 
 /**
  * Fork addition: applies the common filters (distance, excluded title words) and the company
  * exclusion (Settings > Search > French sources) to the jobs already saved. New jobs are filtered
  * when they are saved. HelloWork jobs saved before the sector was collected get it first
- * ("Secteur : ... • ESN"), so the company exclusion can see it.
+ * ("Secteur : ... • ESN"), so the company exclusion can see it, and descriptions saved with raw
+ * HTML tags are converted to Markdown.
  * Only jobs not yet reviewed are touched (is_interested empty, not applied).
  *
  *   npx tsx scripts/apply-job-filters.ts --dry-run    # list the jobs that would be hidden
@@ -41,6 +43,19 @@ async function main() {
     if (!data || data.length < 1000) break;
   }
   console.log(`${jobs.length} job(s) not reviewed yet.${dryRun ? " Dry run: nothing is changed." : ""}`);
+
+  // Descriptions saved with raw HTML tags (escaped HTML from Greenhouse, before the converter decoded it).
+  for (const job of jobs) {
+    if (!/<(p|div|li|ul|ol|span|br|strong|em|h[1-6])[\s>/]/i.test(job.description || "")) continue;
+    const fixed = convertHtmlToMarkdown(job.description);
+    if (!fixed || fixed === job.description) continue;
+    job.description = fixed;
+    console.log(`  ~ HTML description converted: ${job.company ?? "?"} — ${job.job_title ?? "?"}`);
+    if (!dryRun) {
+      const { error } = await supabase.from("jobs").update({ description: fixed }).eq("job_id", job.job_id);
+      if (error) console.warn(`  ! ${job.job_id} : ${error.message}`);
+    }
+  }
 
   // HelloWork sector, missing from jobs saved before it was collected.
   for (const job of jobs) {

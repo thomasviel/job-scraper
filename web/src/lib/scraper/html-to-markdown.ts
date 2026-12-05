@@ -18,6 +18,12 @@ export function convertHtmlToMarkdown(html?: string | null): string {
   }
 
   try {
+    // Fork: some APIs (Greenhouse) send the HTML escaped ("&lt;p&gt;"); decode it first, otherwise
+    // the tags end up as visible text in the description.
+    if (!/<[a-z][^>]*>/i.test(html) && /&lt;\/?[a-z]/i.test(html)) {
+      html = cheerio.load(html, null, false).text();
+    }
+
     // 1. Clean HTML via Cheerio by removing non-content and layout tags
     const $ = cheerio.load(html, null, false);
     $("script, style, nav, footer, header, iframe, noscript, img").remove();
