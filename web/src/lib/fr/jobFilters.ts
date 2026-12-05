@@ -111,7 +111,10 @@ export function locateTown(town: string, department: string | null = null): Prom
       // Exact name first, then a commune whose name starts with it ("Segré" -> "Segré-en-Anjou Bleu",
       // a merged commune), then the API's best match.
       const wanted = normalize(town);
+      const lower = (v: string) => v.toLowerCase().replace(/[\s-]+/g, " ").trim();
+      // Accents count first: "Bierné" (merged into Château-Gontier) is not "Bierne" (Nord).
       const best =
+        withCentre.find((c) => lower(c.nom) === lower(town)) ??
         withCentre.find((c) => normalize(c.nom) === wanted) ??
         withCentre.find((c) => normalize(c.nom).startsWith(wanted)) ??
         withCentre[0];
@@ -199,7 +202,13 @@ export async function buildJobFilter(settings: JobFilterSettings) {
     if (!center) return null;
     if (settings.keep_remote && isFullyRemote(job)) return null;
     const parsed = parseTown(job.location || "");
-    const place = parsed ? await locateTown(parsed.town, parsed.department) : null;
+    let place = parsed ? await locateTown(parsed.town, parsed.department) : null;
+    // "Bierné, Château-Gontier" (Adzuna): the second part is a nearby town, not a department. When the
+    // first town is unknown or far from it (a homonym elsewhere in France), the second one is used.
+    if (parsed?.department && !(await departmentCode(parsed.department))) {
+      const area = await locateTown(parsed.department);
+      if (area && (!place || distanceKm(place, area) > 40)) place = area;
+    }
     if (!place) return settings.keep_unknown_location ? null : `distance: location "${job.location ?? ""}" unknown`;
     const km = distanceKm(center, place);
     return km > settings.max_km ? `distance: ${place.name}, ${Math.round(km)} km` : null;
