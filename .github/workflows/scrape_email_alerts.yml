@@ -1,4 +1,4 @@
-# Fork addition: reads job alert e-mails (HelloWork for now) from a dedicated mailbox and saves
+# Fork addition: reads job alert e-mails (HelloWork, Adzuna, Meteojob) from a dedicated mailbox and saves
 # the jobs. Read-only on the mailbox. Does nothing until these repository secrets exist:
 #   EMAIL_IMAP_USER      the dedicated address (e.g. a Gmail address used only for job alerts)
 #   EMAIL_IMAP_PASSWORD  an app password for it (Gmail: Google account > Security > App passwords)
@@ -7,8 +7,8 @@ name: Email Alerts Scraper
 
 on:
   schedule:
-    # Every day at 10:05 UTC (11:05 / 12:05 in France), after the morning alert e-mails
-    - cron: "5 10 * * *"
+    # Every hour (GitHub may delay or skip scheduled runs). Jobs already saved are skipped.
+    - cron: "5 * * * *"
   workflow_dispatch:
     inputs:
       person:

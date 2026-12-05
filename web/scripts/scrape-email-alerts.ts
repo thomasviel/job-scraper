@@ -14,11 +14,12 @@ import type { ScrapedJob } from "../src/lib/scraper/types";
 import { withTelemetry } from "../src/lib/telemetry";
 import { fetchAlertEmails, mailboxConfigured, readEmlFiles, type AlertEmail } from "../src/lib/fr/emailAlerts/mailbox";
 import { helloWorkEmailJobsToScraped, isHelloWorkEmail, parseHelloWorkEmail } from "../src/lib/fr/emailAlerts/hellowork";
+import { isMeteojobEmail, meteojobEmailJobsToScraped, parseMeteojobEmail } from "../src/lib/fr/emailAlerts/meteojob";
 import { adzunaEmailJobsToScraped, adzunaTitleRejection, isAdzunaEmail, parseAdzunaEmail } from "../src/lib/fr/emailAlerts/adzuna";
 import { loadFrSourceSettings } from "../src/lib/fr/config";
 
 /**
- * Job alert e-mails (fork addition): HelloWork and Adzuna.
+ * Job alert e-mails (fork addition): HelloWork, Adzuna and Meteojob.
  *
  *   npx tsx scripts/scrape-email-alerts.ts                       # read the mailbox (EMAIL_IMAP_* env), save jobs
  *   npx tsx scripts/scrape-email-alerts.ts --days 7              # look further back (default 3 days)
@@ -42,7 +43,7 @@ function parseArgs() {
 
 async function run(ctx?: { setMetrics: (m: Record<string, any>) => void; setSummary: (s: string) => void }) {
   const cli = parseArgs();
-  console.log("=================== Alertes e-mail (HelloWork, Adzuna) ===================");
+  console.log("=================== Alertes e-mail (HelloWork, Adzuna, Meteojob) ===================");
 
   let emails: AlertEmail[];
   if (cli.files.length > 0) {
@@ -52,7 +53,7 @@ async function run(ctx?: { setMetrics: (m: Record<string, any>) => void; setSumm
     ctx?.setSummary("Mailbox not configured.");
     return;
   } else {
-    emails = await fetchAlertEmails(cli.days, (from) => isHelloWorkEmail(from) || isAdzunaEmail(from));
+    emails = await fetchAlertEmails(cli.days, (from) => isHelloWorkEmail(from) || isAdzunaEmail(from) || isMeteojobEmail(from));
   }
   console.log(`[E-mails] ${emails.length} e-mail(s) d'alerte sur ${cli.files.length ? "les fichiers donnés" : `les ${cli.days} derniers jours`}.`);
 
@@ -68,6 +69,25 @@ async function run(ctx?: { setMetrics: (m: Record<string, any>) => void; setSumm
 
   const jobs: ScrapedJob[] = [];
   const seen = new Set<string>();
+
+  // The run is hourly and reads several days of e-mails: jobs already saved are skipped before
+  // their job page is read, so the same pages are not fetched again every hour.
+  const alreadySaved = async (jobIds: string[]): Promise<Set<string>> => {
+    if (jobIds.length === 0) return new Set();
+    try {
+      const { data, error } = await createSupabaseStaticClient().from("jobs").select("job_id").in("job_id", jobIds);
+      if (error) throw new Error(error.message);
+      return new Set((data || []).map((d: any) => String(d.job_id)));
+    } catch (err: any) {
+      console.warn(`[E-mails] Offres déjà enregistrées illisibles, tout est traité : ${err?.message || err}`);
+      return new Set();
+    }
+  };
+  const keepNew = async <T,>(listed: T[], jobId: (j: T) => string, source: string): Promise<T[]> => {
+    const known = await alreadySaved(listed.map(jobId));
+    if (known.size) console.log(`[${source}] ${known.size} offre(s) déjà enregistrée(s), ignorée(s).`);
+    return listed.filter((j) => !known.has(jobId(j)));
+  };
   for (const mail of emails) {
     if (isAdzunaEmail(mail.from)) {
       const listed = parseAdzunaEmail(mail.html).filter((j) => !seen.has(`adzuna_${j.id}`));
@@ -81,6 +101,14 @@ async function run(ctx?: { setMetrics: (m: Record<string, any>) => void; setSumm
       jobs.push(...adzunaEmailJobsToScraped(kept));
       continue;
     }
+    if (isMeteojobEmail(mail.from)) {
+      const listed = parseMeteojobEmail(mail.html).filter((j) => !seen.has(`meteojob_${j.id}`));
+      listed.forEach((j) => seen.add(`meteojob_${j.id}`));
+      console.log(`[Meteojob] "${mail.subject.trim()}" (${mail.date?.toISOString().slice(0, 10) ?? "?"}) : ${listed.length} offre(s).`);
+      const fresh = await keepNew(listed, (j) => `meteojob_${j.id}`, "Meteojob");
+      jobs.push(...(await meteojobEmailJobsToScraped(fresh, { fetchPages: cli.fetchPages })));
+      continue;
+    }
     if (!isHelloWorkEmail(mail.from)) continue;
     // The welcome e-mail lists generic suggestions, not the person's alerts.
     if (/^\s*bienvenue\b/i.test(mail.subject)) {
@@ -90,7 +118,8 @@ async function run(ctx?: { setMetrics: (m: Record<string, any>) => void; setSumm
     const listed = parseHelloWorkEmail(mail.html).filter((j) => !seen.has(j.id));
     listed.forEach((j) => seen.add(j.id));
     console.log(`[HelloWork] "${mail.subject}" (${mail.date?.toISOString().slice(0, 10) ?? "?"}) : ${listed.length} offre(s).`);
-    jobs.push(...(await helloWorkEmailJobsToScraped(listed, { fetchPages: cli.fetchPages })));
+    const fresh = await keepNew(listed, (j) => `hellowork_${j.id}`, "HelloWork");
+    jobs.push(...(await helloWorkEmailJobsToScraped(fresh, { fetchPages: cli.fetchPages })));
   }
 
   let saved = 0;
@@ -111,7 +140,7 @@ async function run(ctx?: { setMetrics: (m: Record<string, any>) => void; setSumm
 }
 
 async function main() {
-  await withTelemetry({ workflowName: "Email Alerts (HelloWork, Adzuna)", workflowId: "scrape_jobs" }, async (ctx) => {
+  await withTelemetry({ workflowName: "Email Alerts (HelloWork, Adzuna, Meteojob)", workflowId: "scrape_jobs" }, async (ctx) => {
     await run(ctx);
   });
 }
