@@ -53,6 +53,7 @@ interface FilterSettings {
   max_km: number;
   keep_remote: boolean;
   keep_unknown_location: boolean;
+  exclude_no_remote: boolean;
 }
 
 interface CompanySettings {
@@ -482,6 +483,16 @@ export function FrenchSourcesSettings() {
                 className="w-4 h-4 accent-indigo-600"
               />
               Garder les offres sans ville précise (seulement une région ou « France »)
+            </label>
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={Boolean(filters.exclude_no_remote)}
+                onChange={(e) => setFilters({ ...filters, exclude_no_remote: e.target.checked })}
+                className="w-4 h-4 accent-indigo-600"
+              />
+              Masquer les offres sans télétravail (si l&apos;annonce l&apos;exclut : « 100 % présentiel », « pas de
+              télétravail »). Les offres qui n&apos;en parlent pas restent, avec l&apos;étiquette « Télétravail ? ».
             </label>
           </div>
           <p className={hintClass}>

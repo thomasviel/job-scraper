@@ -1,5 +1,6 @@
 "use client";
 
+import { REMOTE_BADGE_CLASSES, remoteBadge } from "@/lib/fr/remote";
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -313,20 +314,11 @@ export default function JobDetailsClient({
               <span className="font-semibold text-zinc-900">{job.company}</span>
               <span className="text-zinc-300">·</span>
               <span>{job.location || "Remote"}</span>
-              {job.workplace_type && (
-                <>
-                  <span className="text-zinc-300">·</span>
-                  <span className={`px-2 py-0.5 rounded text-[11px] font-semibold uppercase tracking-wider ${
-                    job.workplace_type === "remote"
-                      ? "bg-purple-50 text-purple-700 border border-purple-200/70"
-                      : job.workplace_type === "hybrid"
-                        ? "bg-sky-50 text-sky-700 border border-sky-200/70"
-                        : "bg-slate-100 text-slate-700"
-                  }`}>
-                    {job.workplace_type}
-                  </span>
-                </>
-              )}
+              {/* Fork: remote work read from the ad text (src/lib/fr/remote.ts) */}
+              <span className="text-zinc-300">·</span>
+              <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${REMOTE_BADGE_CLASSES[remoteBadge(job).tone]}`}>
+                {remoteBadge(job).label}
+              </span>
               {(job.salary_min || job.salary_max) && (
                 <>
                   <span className="text-zinc-300">·</span>

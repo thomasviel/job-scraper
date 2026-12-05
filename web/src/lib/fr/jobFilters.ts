@@ -13,6 +13,9 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadFrSourceSettings, type JobFilterSettings } from "./config";
+import { isFullyRemote, remoteStatus } from "./remote";
+
+export { isFullyRemote };
 
 export interface FilterableJob {
   job_id: string | number;
@@ -147,33 +150,6 @@ async function locateDepartment(name: string): Promise<Place | null> {
   }
 }
 
-/**
- * True when the job is really fully remote.
- *  - The "remote" tag is trusted when the source sets it from the job's own data (company career
- *    sites, RemoteOK...), but not for LinkedIn: its Remote filter also returns on-site and hybrid
- *    jobs ("2 jours de télétravail par semaine"), and the main search tags jobs from keywords.
- *  - Otherwise the title or location must say remote / télétravail, or the description must say
- *    the job is fully remote.
- */
-export function isFullyRemote(job: FilterableJob): boolean {
-  if (job.workplace_type === "remote" && job.provider && job.provider !== "linkedin") return true;
-  const heading = normalize(`${job.job_title || ""} ${job.location || ""}`);
-  if (/ (remote|teletravail|full remote) /.test(heading) && !/ (hybrid|hybride) /.test(heading)) return true;
-  const text = normalize(`${job.job_title || ""} ${job.location || ""} ${job.description || ""}`);
-  return [
-    "full remote", "fully remote", "100 remote", "remote first", "remote only",
-    "100 teletravail", "teletravail complet", "teletravail total", "teletravail integral",
-    "teletravail a 100", "full teletravail", "totalement en teletravail", "entierement en teletravail",
-    "entierement a distance", "100 a distance", "totalement a distance", "poste a distance", "remote from france", "remote in france",
-  ].some((p) => {
-    // "pas de full remote", "non full remote": a negation right before does not count.
-    for (let i = text.indexOf(` ${p} `); i >= 0; i = text.indexOf(` ${p} `, i + 1)) {
-      if (!/ (pas de|pas en|pas du|non|no|not|sans)$/.test(text.slice(0, i))) return true;
-    }
-    return false;
-  });
-}
-
 export function distanceKm(a: Place, b: Place): number {
   const rad = (d: number) => (d * Math.PI) / 180;
   const dLat = rad(b.lat - a.lat);
@@ -198,6 +174,8 @@ export async function buildJobFilter(settings: JobFilterSettings) {
     const title = normalize(job.job_title || "");
     const byWord = words.find(([, n]) => title.includes(n));
     if (byWord) return `title: ${byWord[0]}`;
+
+    if (settings.exclude_no_remote && remoteStatus(job) === "none") return "remote: the ad rules remote work out";
 
     if (!center) return null;
     if (settings.keep_remote && isFullyRemote(job)) return null;
@@ -224,7 +202,7 @@ export async function hideFilteredJobs(
   if (jobs.length === 0) return 0;
   try {
     const settings = (await loadFrSourceSettings(supabase)).filters;
-    if (!settings.distance_enabled && settings.excluded_title_words.length === 0) return 0;
+    if (!settings.distance_enabled && !settings.exclude_no_remote && settings.excluded_title_words.length === 0) return 0;
     const check = await buildJobFilter(settings);
     const hits: { id: string; label: string; reason: string }[] = [];
     for (const job of jobs) {

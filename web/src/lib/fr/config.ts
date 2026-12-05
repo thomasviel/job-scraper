@@ -82,6 +82,8 @@ export interface JobFilterSettings {
   keep_remote: boolean;
   /** Jobs whose location cannot be placed (region only, "France"...) are kept. */
   keep_unknown_location: boolean;
+  /** Hide jobs whose ad rules remote work out ("100 % présentiel", "pas de télétravail"). Jobs that do not say are kept. */
+  exclude_no_remote: boolean;
 }
 
 /** Suggested title words for someone looking for a job, not a training contract. */
@@ -170,6 +172,7 @@ export const DEFAULT_FR_SOURCE_SETTINGS: FrSourceSettings = {
     max_km: 25,
     keep_remote: true,
     keep_unknown_location: true,
+    exclude_no_remote: false,
   },
 };
 
@@ -230,6 +233,7 @@ function normalizeFilterSettings(raw: unknown): JobFilterSettings {
     max_km: clampNumber(f.max_km, 1, 500, d.max_km),
     keep_remote: f.keep_remote === undefined ? d.keep_remote : Boolean(f.keep_remote),
     keep_unknown_location: f.keep_unknown_location === undefined ? d.keep_unknown_location : Boolean(f.keep_unknown_location),
+    exclude_no_remote: Boolean(f.exclude_no_remote),
   };
 }
 

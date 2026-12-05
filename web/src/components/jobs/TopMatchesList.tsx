@@ -1,5 +1,6 @@
 "use client";
 
+import { REMOTE_BADGE_CLASSES, remoteBadge } from "@/lib/fr/remote";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import PaginationControls from "./PaginationControls";
@@ -760,17 +761,15 @@ export default function TopMatchesList({
                                 ? "RemoteOK"
                                 : job.provider}
                           </span>
-                          {job.workplace_type && (
-                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold capitalize ${
-                              job.workplace_type === "remote"
-                                ? "bg-purple-50 text-purple-700 border border-purple-200/70"
-                                : job.workplace_type === "hybrid"
-                                  ? "bg-sky-50 text-sky-700 border border-sky-200/70"
-                                  : "bg-slate-100 text-slate-700"
-                            }`}>
-                              {job.workplace_type}
-                            </span>
-                          )}
+                          {/* Fork: remote work read from the ad text (src/lib/fr/remote.ts), not the source tag */}
+                          {(() => {
+                            const badge = remoteBadge(job);
+                            return (
+                              <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${REMOTE_BADGE_CLASSES[badge.tone]}`}>
+                                {badge.label}
+                              </span>
+                            );
+                          })()}
                           {(job.salary_min || job.salary_max) && (
                             <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80">
                               {job.salary_currency || "$"}{job.salary_min ? (job.salary_min > 1000 ? `${Math.round(job.salary_min / 1000)}k` : job.salary_min) : ""}{job.salary_min && job.salary_max ? "-" : ""}{job.salary_max ? (job.salary_max > 1000 ? `${Math.round(job.salary_max / 1000)}k` : job.salary_max) : ""}
@@ -902,20 +901,11 @@ export default function TopMatchesList({
                     <span className="font-semibold text-zinc-900">{selectedJob.company}</span>
                     <span className="text-zinc-300">·</span>
                     <span>{selectedJob.location || "Remote"}</span>
-                    {selectedJob.workplace_type && (
-                      <>
-                        <span className="text-zinc-300">·</span>
-                        <span className={`px-2 py-0.5 rounded text-[11px] font-semibold uppercase tracking-wider ${
-                          selectedJob.workplace_type === "remote"
-                            ? "bg-purple-50 text-purple-700 border border-purple-200/70"
-                            : selectedJob.workplace_type === "hybrid"
-                              ? "bg-sky-50 text-sky-700 border border-sky-200/70"
-                              : "bg-slate-100 text-slate-700"
-                        }`}>
-                          {selectedJob.workplace_type}
-                        </span>
-                      </>
-                    )}
+                    {/* Fork: remote work read from the ad text (src/lib/fr/remote.ts) */}
+                    <span className="text-zinc-300">·</span>
+                    <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${REMOTE_BADGE_CLASSES[remoteBadge(selectedJob).tone]}`}>
+                      {remoteBadge(selectedJob).label}
+                    </span>
                     {(selectedJob.salary_min || selectedJob.salary_max) && (
                       <>
                         <span className="text-zinc-300">·</span>
