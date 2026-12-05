@@ -53,11 +53,19 @@ function isReactManaged(el: Element): boolean {
   return false;
 }
 
+/** Set when text was left alone because React had not hydrated it yet: another sweep is needed. */
+let waitingForHydration = false;
+
 function translateTextNode(node: Text) {
   const value = node.nodeValue;
   if (!value || !value.trim()) return;
   const parent = node.parentElement;
-  if (!parent || isSkipped(parent) || !isReactManaged(parent)) return;
+  if (!parent || isSkipped(parent)) return;
+  if (!isReactManaged(parent)) {
+    // Hydration does not change the DOM, so the observer would never see this text again.
+    if (translateFr(value) !== null) waitingForHydration = true;
+    return;
+  }
   const translated = translateFr(value);
   if (translated === null) {
     recordMissing(value);
@@ -116,10 +124,21 @@ export function FrenchTranslator() {
       }
       translateDocumentTitle();
     });
-    // Streamed parts of the page hydrate after this first pass: sweep again a few times.
-    const timers = [250, 600, 1200, 2500, 5000].map((ms) =>
-      window.setTimeout(() => translateTree(document.body), ms)
-    );
+    // Streamed parts of the page hydrate after this first pass (much later on a slow phone):
+    // sweep again while some translatable text is still waiting for React, for up to 60 s.
+    const timers: number[] = [];
+    const sweep = (attempt: number) => {
+      waitingForHydration = false;
+      translateTree(document.body);
+      if (waitingForHydration && attempt < 60) timers.push(window.setTimeout(() => sweep(attempt + 1), attempt < 5 ? 250 * (attempt + 1) : 1000));
+    };
+    timers.push(window.setTimeout(() => sweep(0), 250));
+    // Back to a tab or a page restored from the back/forward cache: sweep again.
+    const onShow = () => {
+      if (document.visibilityState === "visible") sweep(0);
+    };
+    document.addEventListener("visibilitychange", onShow);
+    window.addEventListener("pageshow", onShow);
 
     observer.observe(document.body, {
       subtree: true,
@@ -133,6 +152,8 @@ export function FrenchTranslator() {
     return () => {
       observer.disconnect();
       timers.forEach((t) => window.clearTimeout(t));
+      document.removeEventListener("visibilitychange", onShow);
+      window.removeEventListener("pageshow", onShow);
     };
   }, []);
 
