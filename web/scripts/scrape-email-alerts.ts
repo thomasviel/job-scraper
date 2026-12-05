@@ -14,13 +14,14 @@ import type { ScrapedJob } from "../src/lib/scraper/types";
 import { withTelemetry } from "../src/lib/telemetry";
 import { fetchAlertEmails, mailboxConfigured, readEmlFiles, type AlertEmail } from "../src/lib/fr/emailAlerts/mailbox";
 import { helloWorkEmailJobsToScraped, isHelloWorkEmail, parseHelloWorkEmail } from "../src/lib/fr/emailAlerts/hellowork";
+import { indeedEmailJobsToScraped, isIndeedEmail, parseIndeedEmail } from "../src/lib/fr/emailAlerts/indeed";
 import { freeWorkEmailJobsToScraped, isFreeWorkEmail, parseFreeWorkEmail } from "../src/lib/fr/emailAlerts/freework";
 import { isMeteojobEmail, meteojobEmailJobsToScraped, parseMeteojobEmail } from "../src/lib/fr/emailAlerts/meteojob";
 import { adzunaEmailJobsToScraped, adzunaTitleRejection, isAdzunaEmail, parseAdzunaEmail } from "../src/lib/fr/emailAlerts/adzuna";
 import { loadFrSourceSettings } from "../src/lib/fr/config";
 
 /**
- * Job alert e-mails (fork addition): HelloWork, Adzuna, Meteojob and Free-Work.
+ * Job alert e-mails (fork addition): HelloWork, Adzuna, Meteojob, Free-Work and Indeed.
  *
  *   npx tsx scripts/scrape-email-alerts.ts                       # read the mailbox (EMAIL_IMAP_* env), save jobs
  *   npx tsx scripts/scrape-email-alerts.ts --days 7              # look further back (default 3 days)
@@ -44,7 +45,7 @@ function parseArgs() {
 
 async function run(ctx?: { setMetrics: (m: Record<string, any>) => void; setSummary: (s: string) => void }) {
   const cli = parseArgs();
-  console.log("=================== Alertes e-mail (HelloWork, Adzuna, Meteojob, Free-Work) ===================");
+  console.log("=================== Alertes e-mail (HelloWork, Adzuna, Meteojob, Free-Work, Indeed) ===================");
 
   let emails: AlertEmail[];
   if (cli.files.length > 0) {
@@ -54,7 +55,7 @@ async function run(ctx?: { setMetrics: (m: Record<string, any>) => void; setSumm
     ctx?.setSummary("Mailbox not configured.");
     return;
   } else {
-    emails = await fetchAlertEmails(cli.days, (from) => isHelloWorkEmail(from) || isAdzunaEmail(from) || isMeteojobEmail(from) || isFreeWorkEmail(from));
+    emails = await fetchAlertEmails(cli.days, (from) => isHelloWorkEmail(from) || isAdzunaEmail(from) || isMeteojobEmail(from) || isFreeWorkEmail(from) || isIndeedEmail(from));
   }
   console.log(`[E-mails] ${emails.length} e-mail(s) d'alerte sur ${cli.files.length ? "les fichiers donnés" : `les ${cli.days} derniers jours`}.`);
 
@@ -100,6 +101,13 @@ async function run(ctx?: { setMetrics: (m: Record<string, any>) => void; setSumm
       });
       console.log(`[Adzuna] "${mail.subject}" (${mail.date?.toISOString().slice(0, 10) ?? "?"}) : ${listed.length} offre(s), ${kept.length} retenue(s).`);
       jobs.push(...adzunaEmailJobsToScraped(kept));
+      continue;
+    }
+    if (isIndeedEmail(mail.from)) {
+      const listed = parseIndeedEmail(mail.html).filter((j) => !seen.has(`indeed_${j.id}`));
+      listed.forEach((j) => seen.add(`indeed_${j.id}`));
+      console.log(`[Indeed] "${mail.subject.trim()}" (${mail.date?.toISOString().slice(0, 10) ?? "?"}) : ${listed.length} offre(s).`);
+      jobs.push(...indeedEmailJobsToScraped(listed, mail.date));
       continue;
     }
     if (isFreeWorkEmail(mail.from)) {
@@ -149,7 +157,7 @@ async function run(ctx?: { setMetrics: (m: Record<string, any>) => void; setSumm
 }
 
 async function main() {
-  await withTelemetry({ workflowName: "Email Alerts (HelloWork, Adzuna, Meteojob, Free-Work)", workflowId: "scrape_jobs" }, async (ctx) => {
+  await withTelemetry({ workflowName: "Email Alerts (HelloWork, Adzuna, Meteojob, Free-Work, Indeed)", workflowId: "scrape_jobs" }, async (ctx) => {
     await run(ctx);
   });
 }
