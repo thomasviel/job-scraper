@@ -350,7 +350,10 @@ export default function JobDetailsClient({
                   <span className="text-xs font-semibold opacity-75">Match</span>
                 </div>
                 <div className="text-[11px] font-medium mt-0.5 flex items-center gap-1.5 justify-end">
-                  <span className="text-blue-700 font-semibold">ATS {job.resume_score}%</span>
+                  {/* Fork: the ATS score is shown only when it differs from the overall one (Dream mode) */}
+                  {job.dream_score !== null && job.dream_score !== undefined && (
+                    <span className="text-blue-700 font-semibold">ATS {job.resume_score}%</span>
+                  )}
                   {job.dream_score !== null && job.dream_score !== undefined && (
                     <button
                       type="button"

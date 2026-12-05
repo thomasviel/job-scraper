@@ -790,9 +790,12 @@ export default function TopMatchesList({
                               {totalScore}%
                             </div>
                             <div className="flex items-center gap-1 text-[10px]">
-                              <span className="text-zinc-500 font-medium" title="ATS Resume Score">
-                                ATS {job.resume_score}%
-                              </span>
+                              {/* Fork: the ATS score is shown only when it differs from the overall one (Dream mode) */}
+                              {job.dream_score !== undefined && job.dream_score !== null && (
+                                <span className="text-zinc-500 font-medium" title="ATS Resume Score">
+                                  ATS {job.resume_score}%
+                                </span>
+                              )}
                               {job.dream_score !== undefined && job.dream_score !== null && (
                                 <span
                                   className="text-amber-800 font-bold bg-amber-50 border border-amber-200/80 px-1 py-0.2 rounded"
@@ -941,7 +944,9 @@ export default function TopMatchesList({
                         <span className="text-xs font-semibold opacity-75">Match</span>
                       </div>
                       <div className="text-[10px] font-medium mt-0.5 flex items-center gap-1.5 justify-end">
-                        <span className="text-blue-700 font-semibold">ATS {selectedJob.resume_score}%</span>
+                        {selectedJob.dream_score !== null && selectedJob.dream_score !== undefined && (
+                          <span className="text-blue-700 font-semibold">ATS {selectedJob.resume_score}%</span>
+                        )}
                         {selectedJob.dream_score !== null && selectedJob.dream_score !== undefined && (
                           <button
                             type="button"
