@@ -212,6 +212,7 @@ export async function fetchHelloWorkJobPage(id: string): Promise<Partial<Scraped
     const city = address?.address?.addressLocality;
     const region = address?.address?.postalCode?.slice(0, 2);
     const salary = posting.baseSalary?.value;
+    // TELECOMMUTE is set for "2 jours de télétravail" too: partial remote, not fully remote.
     const remote = posting.jobLocationType === "TELECOMMUTE";
     return {
       job_title: posting.title ? decodeEntities(String(posting.title)) : undefined,
@@ -223,7 +224,7 @@ export async function fetchHelloWorkJobPage(id: string): Promise<Partial<Scraped
       salary_max: toAmount(salary?.maxValue ?? salary?.value),
       salary_currency: posting.baseSalary?.currency || null,
       salary_period: PERIODS[String(salary?.unitText || "").toUpperCase()] || null,
-      workplace_type: remote ? "remote" : null,
+      workplace_type: remote ? "hybrid" : null,
       application_url: url,
     };
   } catch (err: any) {

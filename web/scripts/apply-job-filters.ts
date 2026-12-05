@@ -31,7 +31,7 @@ async function main() {
   for (let from = 0; ; from += 1000) {
     const { data, error } = await supabase
       .from("jobs")
-      .select("job_id, job_title, company, location, workplace_type, description, provider")
+      .select("job_id, job_title, company, location, workplace_type, description, provider, salary_min, salary_max")
       .is("is_interested", null)
       .is("application_date", null)
       .eq("is_active", true)
@@ -53,6 +53,30 @@ async function main() {
     console.log(`  ~ HTML description converted: ${job.company ?? "?"} — ${job.job_title ?? "?"}`);
     if (!dryRun) {
       const { error } = await supabase.from("jobs").update({ description: fixed }).eq("job_id", job.job_id);
+      if (error) console.warn(`  ! ${job.job_id} : ${error.message}`);
+    }
+  }
+
+  // HelloWork / Free-Work "remote" tags (schema.org TELECOMMUTE) mean some remote days, not fully remote.
+  for (const job of jobs as any[]) {
+    if (job.workplace_type !== "remote" || !["hellowork", "freework"].includes(job.provider)) continue;
+    job.workplace_type = "hybrid";
+    console.log(`  ~ remote -> hybrid: ${job.company ?? "?"} — ${job.job_title ?? "?"}`);
+    if (!dryRun) {
+      const { error } = await supabase.from("jobs").update({ workplace_type: "hybrid" }).eq("job_id", job.job_id);
+      if (error) console.warn(`  ! ${job.job_id} : ${error.message}`);
+    }
+  }
+
+  // Adzuna placeholder salaries (1 €) saved before they were ignored.
+  for (const job of jobs as any[]) {
+    if (job.provider !== "adzuna" || !((job.salary_min && job.salary_min < 1000) || (job.salary_max && job.salary_max < 1000))) continue;
+    console.log(`  ~ salary placeholder removed: ${job.company ?? "?"} — ${job.job_title ?? "?"}`);
+    if (!dryRun) {
+      const { error } = await supabase
+        .from("jobs")
+        .update({ salary_min: null, salary_max: null, salary_currency: null, salary_period: null })
+        .eq("job_id", job.job_id);
       if (error) console.warn(`  ! ${job.job_id} : ${error.message}`);
     }
   }

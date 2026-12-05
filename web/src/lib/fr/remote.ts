@@ -80,8 +80,11 @@ const NO_REMOTE_PHRASES = [
  *  - Otherwise the title or location must say remote / télétravail, or the description must say
  *    the job is fully remote.
  */
+/** Sources whose "remote" tag does not mean fully remote (LinkedIn search filter, schema.org TELECOMMUTE...). */
+const UNTRUSTED_REMOTE_TAG = new Set(["linkedin", "hellowork", "freework", "meteojob", "indeed", "adzuna"]);
+
 export function isFullyRemote(job: RemoteCheckableJob): boolean {
-  if (job.workplace_type === "remote" && job.provider && job.provider !== "linkedin") return true;
+  if (job.workplace_type === "remote" && job.provider && !UNTRUSTED_REMOTE_TAG.has(job.provider)) return true;
   const heading = normalizeRemoteText(`${job.job_title || ""} ${job.location || ""}`);
   if (/ (remote|teletravail|full remote) /.test(heading) && !/ (hybrid|hybride) /.test(heading)) return true;
   const text = normalizeRemoteText(`${job.job_title || ""} ${job.location || ""} ${job.description || ""}`);

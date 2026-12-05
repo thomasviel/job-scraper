@@ -115,7 +115,7 @@ export function indeedEmailJobsToScraped(listed: IndeedEmailJob[], received: Dat
       provider: INDEED_PROVIDER,
       job_title: j.title,
       company: j.company,
-      location: j.location ? `${j.location}, France` : null,
+      location: j.location ? (/\bfrance\b/i.test(j.location) ? j.location : `${j.location}, France`) : null,
       level: null,
       description: [
         [...j.labels, j.salary].filter(Boolean).length ? `**${[...j.labels, j.salary].filter(Boolean).join(" · ")}**` : null,

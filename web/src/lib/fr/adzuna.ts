@@ -173,10 +173,11 @@ export async function fetchAdzunaJobs(
         .join("\n\n"),
       provider: "adzuna",
       posted_at: item.created || null,
-      salary_min: !predicted && item.salary_min ? Math.round(item.salary_min) : null,
-      salary_max: !predicted && item.salary_max ? Math.round(item.salary_max) : null,
-      salary_currency: !predicted && (item.salary_min || item.salary_max) ? "EUR" : null,
-      salary_period: !predicted && (item.salary_min || item.salary_max) ? "year" : null,
+      // Yearly amounts; Adzuna sometimes sends placeholders such as 1: ignored below 1 000.
+      salary_min: !predicted && (item.salary_min ?? 0) >= 1000 ? Math.round(item.salary_min!) : null,
+      salary_max: !predicted && (item.salary_max ?? 0) >= 1000 ? Math.round(item.salary_max!) : null,
+      salary_currency: !predicted && ((item.salary_min ?? 0) >= 1000 || (item.salary_max ?? 0) >= 1000) ? "EUR" : null,
+      salary_period: !predicted && ((item.salary_min ?? 0) >= 1000 || (item.salary_max ?? 0) >= 1000) ? "year" : null,
       workplace_type: null,
       application_url: item.redirect_url || null,
     });

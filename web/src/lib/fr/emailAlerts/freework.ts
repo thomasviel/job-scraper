@@ -132,8 +132,8 @@ export async function fetchFreeWorkJobPage(url: string): Promise<Partial<Scraped
       salary_max: toAmount(salary?.maxValue ?? salary?.value),
       salary_currency: salary ? posting.baseSalary?.currency || "EUR" : null,
       salary_period: PERIODS[String(salary?.unitText || "").toUpperCase()] || null,
-      // Free-Work marks fully remote jobs with jobLocationType TELECOMMUTE.
-      workplace_type: posting.jobLocationType === "TELECOMMUTE" ? "remote" : null,
+      // TELECOMMUTE only says that some remote work is possible, not that the job is fully remote.
+      workplace_type: posting.jobLocationType === "TELECOMMUTE" ? "hybrid" : null,
     };
   } catch (err: any) {
     console.warn(`[Free-Work] Page ${url} illisible : ${err?.message || err}`);
