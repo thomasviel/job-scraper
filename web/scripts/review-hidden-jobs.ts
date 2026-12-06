@@ -56,8 +56,11 @@ async function main() {
     return;
   }
   const { data: resume } = await supabase.from("base_resume").select("resume_data").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const { loadFrSourceSettings } = await import("../src/lib/fr/config");
+  const excluded = (await loadFrSourceSettings(supabase)).filters.excluded_title_words;
   const profile = [
     `Recherches de la personne : ${((settings.linkedin_search_queries as string[]) || []).join(", ")}`,
+    `Mots qu'elle a volontairement exclus des titres : ${excluded.join(", ")}`,
     settings.dream_job_profile ? `Profil souhaité : ${JSON.stringify(settings.dream_job_profile).slice(0, 1500)}` : "",
     resume?.resume_data ? `CV (extrait) :\n${formatResumeToText(resume.resume_data).slice(0, 3000)}` : "",
   ]
@@ -72,7 +75,9 @@ Offre : ${job.job_title} — ${job.company ?? "?"} — ${job.location ?? "?"}
 Annonce (extrait) :
 ${(job.description || "(pas de texte)").slice(0, 3000)}
 
-Le filtre s'est-il trompé, c'est-à-dire l'offre correspond-elle vraiment au métier et aux recherches de la personne ?
+Les mots exclus sont des choix volontaires : une offre qui porte vraiment sur une technologie, un métier ou un type de contrat exclu est bien écartée (par exemple « Développeur .NET / Angular » quand « .NET » est exclu).
+Le filtre s'est trompé seulement si le mot exclu apparaît dans le titre sans que le poste porte sur lui (par exemple « Fullstack Engineer – Agentic Platform » pour un poste fullstack classique quand « Agentic » est exclu), ou si le poste correspond clairement au métier recherché malgré ce mot.
+Le filtre s'est-il trompé ?
 Réponds uniquement en JSON : {"relevant": true|false, "why": "une phrase courte en français"}`;
     try {
       const raw = await callLLM({

@@ -49,9 +49,15 @@ export async function profileKeywords(supabase: SupabaseClient): Promise<string[
   return [...words];
 }
 
+/** Excluded words that always say what the person does not want (contract type, internship). */
+const DELIBERATE = new Set(
+  "stage stagiaire alternance alternant alternante apprenti apprentie apprentissage freelance interim cdd".split(" ")
+);
+
 /** True when a job hidden for `reason` still looks like what the person searches. */
 export function isSuspect(title: string | null | undefined, reason: string, keywords: string[]): boolean {
   if (!/^(title|remote):/.test(reason)) return false;
+  if (reason.startsWith("title:") && DELIBERATE.has(normalizeWords(reason.slice(6)).trim())) return false;
   const t = normalizeWords(title || "");
   const squeezed = t.replace(/ /g, "");
   return keywords.some((k) => t.includes(` ${k} `) || (k.length >= 6 && squeezed.includes(k)));
