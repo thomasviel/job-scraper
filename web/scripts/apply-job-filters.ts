@@ -109,6 +109,7 @@ async function main() {
     await hideExcludedCompanyJobs(supabase, ids, jobs);
   }
   const hidden = await hideFilteredJobs(supabase, jobs, { dryRun });
+  await backfillHiddenReasons(supabase, dryRun);
   console.log(`Done. ${hidden} job(s) ${dryRun ? "would be hidden" : "hidden"}.`);
 }
 
@@ -116,3 +117,42 @@ main().catch((err) => {
   console.error("Fatal error:", err?.message || err);
   process.exit(1);
 });
+
+/**
+ * Fork: jobs hidden before the reasons were saved (fr_hidden_reason empty): finds the filter that
+ * hides them today and saves it, so they show up on /admin/ecartees. Jobs the person marked
+ * herself are never touched (they have an application date or a status other than new).
+ */
+async function backfillHiddenReasons(supabase: ReturnType<typeof createSupabaseStaticClient>, dryRun: boolean) {
+  const { loadFrSourceSettings } = await import("../src/lib/fr/config");
+  const { buildCompanyExclusion } = await import("../src/lib/fr/companyFilter");
+  const { buildJobFilter } = await import("../src/lib/fr/jobFilters");
+  const { isSuspect, profileKeywords } = await import("../src/lib/fr/hiddenJobs");
+  const { data, error } = await supabase
+    .from("jobs")
+    .select("job_id, job_title, company, location, workplace_type, description, provider, scraped_at")
+    .eq("is_interested", false)
+    .is("fr_hidden_reason", null)
+    .is("application_date", null)
+    .limit(2000);
+  if (error) {
+    console.warn(`[Backfill] Skipped: ${error.message}`);
+    return;
+  }
+  const fr = await loadFrSourceSettings(supabase);
+  const byCompany = fr.companies.enabled ? buildCompanyExclusion(fr.companies) : null;
+  const byFilter = await buildJobFilter(fr.filters);
+  const keywords = await profileKeywords(supabase);
+  let done = 0;
+  for (const job of data || []) {
+    const reason = byCompany?.(job as any) || (await byFilter(job as any));
+    if (!reason) continue;
+    done++;
+    if (dryRun) continue;
+    await supabase
+      .from("jobs")
+      .update({ fr_hidden_reason: reason, fr_hidden_at: job.scraped_at, fr_hidden_suspect: isSuspect(job.job_title, reason, keywords) })
+      .eq("job_id", job.job_id);
+  }
+  console.log(`[Backfill] ${done} offre(s) déjà masquée(s) : raison ${dryRun ? "trouvée" : "enregistrée"}.`);
+}
