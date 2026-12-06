@@ -187,7 +187,10 @@ export function parseStatusHistory(raw: unknown): StatusHistoryEntry[] {
   );
 }
 
-export function jobPostingUrl(job: Pick<Job, "job_id" | "provider">): string {
+export function jobPostingUrl(job: Pick<Job, "job_id" | "provider"> & { application_url?: string | null }): string {
+  // Fork: jobs of other sources (HelloWork, Adzuna, Meteojob...) keep their own link.
+  if (job.application_url && job.application_url.startsWith("http")) return job.application_url;
+  if (job.provider === "remote_ok") return `https://remoteok.com/remote-jobs/${job.job_id}`;
   return job.provider === "careers_future"
     ? `https://www.mycareersfuture.gov.sg/job/${job.job_id}`
     : `https://www.linkedin.com/jobs/view/${job.job_id}`;
