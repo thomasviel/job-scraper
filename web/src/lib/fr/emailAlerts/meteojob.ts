@@ -115,7 +115,7 @@ export async function fetchMeteojobJobPage(id: string): Promise<Partial<ScrapedJ
     return {
       job_title: posting.title ? decodeEntities(String(posting.title)) : undefined,
       company: posting.hiringOrganization?.name ? decodeEntities(String(posting.hiringOrganization.name)) : undefined,
-      location: city ? `${city}${dept ? ` (${dept})` : ""}, France` : undefined,
+      location: city ? (/^france$/i.test(city) ? "France" : `${city}${dept ? ` (${dept})` : ""}, France`) : undefined,
       description: industry.length && description ? `${description.trimEnd()}\n\n**Secteur :** ${industry.join(" • ")}` : description,
       posted_at: posting.datePosted || null,
       salary_min: toAmount(salary?.minValue ?? salary?.value),
@@ -146,7 +146,7 @@ export async function meteojobEmailJobsToScraped(
       provider: METEOJOB_PROVIDER,
       job_title: page?.job_title || j.title,
       company: page?.company || j.company,
-      location: page?.location || (j.location ? `${j.location}, France` : null),
+      location: page?.location || (j.location ? (/\bfrance\b/i.test(j.location) ? j.location : `${j.location}, France`) : null),
       level: null,
       description:
         page?.description ||
