@@ -155,4 +155,21 @@ async function backfillHiddenReasons(supabase: ReturnType<typeof createSupabaseS
       .eq("job_id", job.job_id);
   }
   console.log(`[Backfill] ${done} offre(s) déjà masquée(s) : raison ${dryRun ? "trouvée" : "enregistrée"}.`);
+
+  // Suspect flags of jobs not reviewed by the AI yet, recomputed with today's rule.
+  const { data: flagged } = await supabase
+    .from("jobs")
+    .select("job_id, job_title, fr_hidden_reason, fr_hidden_suspect")
+    .eq("is_interested", false)
+    .not("fr_hidden_reason", "is", null)
+    .is("fr_ai_checked_at", null)
+    .limit(2000);
+  let changed = 0;
+  for (const job of flagged || []) {
+    const suspect = isSuspect(job.job_title, job.fr_hidden_reason!, keywords);
+    if (suspect === Boolean(job.fr_hidden_suspect)) continue;
+    changed++;
+    if (!dryRun) await supabase.from("jobs").update({ fr_hidden_suspect: suspect }).eq("job_id", job.job_id);
+  }
+  if (changed) console.log(`[Backfill] ${changed} indicateur(s) « à vérifier » recalculé(s).`);
 }
