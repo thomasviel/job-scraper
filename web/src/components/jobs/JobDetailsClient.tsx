@@ -1,5 +1,6 @@
 "use client";
 
+import JobQuickActions from "@/components/fr/JobQuickActions";
 import { isThinAd, THIN_AD_LABEL, THIN_AD_TITLE } from "@/lib/fr/thinAd";
 import { formatSalary } from "@/lib/fr/salary";
 import { REMOTE_BADGE_CLASSES, remoteBadge } from "@/lib/fr/remote";
@@ -431,58 +432,18 @@ export default function JobDetailsClient({
               </button>
             )}
 
-            {job.status !== "applied" ? (
-              <button
-                onClick={handleMarkAsApplied}
-                disabled={isUpdating}
-                className="inline-flex items-center gap-1.5 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs sm:text-sm font-semibold rounded-lg transition-colors shadow-2xs disabled:opacity-50 cursor-pointer"
-              >
-                <CheckCircle size={15} className="text-blue-500" />
-                <span>{isUpdating ? "Updating..." : "Mark Applied"}</span>
-              </button>
-            ) : (
-              <div className="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold text-xs sm:text-sm rounded-lg">
-                <CheckCircle size={15} className="text-emerald-600" />
-                <span>Applied</span>
-              </div>
-            )}
           </div>
 
-          {/* Interest Toggle */}
-          <div className="inline-flex rounded-lg border border-zinc-200 bg-white p-0.5 shadow-2xs">
-            <button
-              onClick={() => handleSetInterest(true)}
-              disabled={isUpdatingInterest}
-              className={`px-2.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                job.is_interested === true
-                  ? "bg-blue-600 text-white shadow-2xs"
-                  : "text-zinc-600 hover:text-blue-700 hover:bg-blue-50"
-              }`}
-              title="Mark as Interested"
-            >
-              <ThumbsUp
-                size={13}
-                fill={job.is_interested === true ? "currentColor" : "none"}
-              />
-              <span>Interested</span>
-            </button>
-            <button
-              onClick={() => handleSetInterest(false)}
-              disabled={isUpdatingInterest}
-              className={`px-2.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                job.is_interested === false
-                  ? "bg-rose-600 text-white shadow-2xs"
-                  : "text-zinc-600 hover:text-rose-700 hover:bg-rose-50"
-              }`}
-              title="Mark as Not Interested"
-            >
-              <ThumbsDown
-                size={13}
-                fill={job.is_interested === false ? "currentColor" : "none"}
-              />
-              <span>Pass</span>
-            </button>
-          </div>
+          {/* Fork: same three actions as in the list */}
+          <JobQuickActions
+            size="md"
+            interested={job.is_interested}
+            applied={job.status === "applied"}
+            busyInterest={Boolean(isUpdatingInterest)}
+            busyApplied={Boolean(isUpdating)}
+            onInterest={(v) => handleSetInterest(v)}
+            onApplied={() => handleMarkAsApplied()}
+          />
         </div>
 
         {/* Row 3: Tinted Secondary Preparation Toolkit */}
