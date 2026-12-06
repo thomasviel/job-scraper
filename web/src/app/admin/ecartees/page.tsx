@@ -64,8 +64,10 @@ export default async function HiddenJobsPage({ searchParams }: { searchParams: P
   const familyLabel = (f: string) => (f === "distance" ? "Trop loin" : f === "remote" ? "Sans télétravail" : reasonLabel(f));
 
   const rows = raison ? all.filter((r) => reasonFamily(r.fr_hidden_reason) === raison) : all;
-  const suspects = rows.filter((r) => r.fr_hidden_suspect);
-  const others = rows.filter((r) => !r.fr_hidden_suspect);
+  // Suspects the AI confirmed as rightly hidden go back with the others.
+  const toCheck = (r: Row) => Boolean(r.fr_hidden_suspect) && !r.fr_ai_verdict?.startsWith("not_relevant");
+  const suspects = rows.filter(toCheck);
+  const others = rows.filter((r) => !toCheck(r));
 
   const Item = ({ r }: { r: Row }) => {
     const v = verdict(r.fr_ai_verdict);

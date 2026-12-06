@@ -78,7 +78,7 @@ ${(job.description || "(pas de texte)").slice(0, 3000)}
 Les mots exclus sont des choix volontaires : une offre qui porte vraiment sur une technologie, un métier ou un type de contrat exclu est bien écartée (par exemple « Développeur .NET / Angular » quand « .NET » est exclu).
 Le filtre s'est trompé seulement si le mot exclu apparaît dans le titre sans que le poste porte sur lui (par exemple « Fullstack Engineer – Agentic Platform » pour un poste fullstack classique quand « Agentic » est exclu), ou si le poste correspond clairement au métier recherché malgré ce mot.
 Le filtre s'est-il trompé ?
-Réponds uniquement en JSON : {"relevant": true|false, "why": "une phrase courte en français"}`;
+Réponds uniquement en JSON : {"relevant": true|false, "why": "une phrase courte en français, qui parle de « la personne » (jamais « le candidat » ni « la candidate »)"}`;
     try {
       const raw = await callLLM({
         prompt,
