@@ -56,7 +56,7 @@ jobs:
         run: |
           since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
           list=$(gh run list -R "$GITHUB_REPOSITORY" --status failure --created ">=$since" -L 50 \
-            --json workflowName,url,createdAt -q '.[] | "- \(.workflowName) (\(.createdAt)) : \(.url)"')
+            --json workflowName,url,createdAt -q '.[] | select(.workflowName != "Health Check") | "- \(.workflowName) (\(.createdAt)) : \(.url)"')
           { echo "problems<<EOF_PROBLEMS"; echo "$list"; echo "EOF_PROBLEMS"; } >> "$GITHUB_OUTPUT"
       - name: Open, update or close the issue
         env:
