@@ -2,6 +2,7 @@
 
 import JobQuickActions from "@/components/fr/JobQuickActions";
 import { isThinAd, THIN_AD_LABEL, THIN_AD_TITLE } from "@/lib/fr/thinAd";
+import AlsoOn from "@/components/fr/AlsoOn";
 import { formatSalary } from "@/lib/fr/salary";
 import { REMOTE_BADGE_CLASSES, remoteBadge } from "@/lib/fr/remote";
 import { useState, useMemo } from "react";
@@ -390,6 +391,7 @@ export default function JobDetailsClient({
               <span>View Job Listing</span>
               <ExternalLink size={14} />
             </Link>
+            <AlsoOn alsoOn={(job as any).fr_also_on} />
 
             {hasCustomResume ? (
               <button

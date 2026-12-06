@@ -20,6 +20,10 @@ const PROVIDER_OPTIONS: FilterOption[] = [
   // Fork: French sources
   { value: "adzuna", label: "Adzuna" },
   { value: "hellowork", label: "HelloWork" },
+  { value: "meteojob", label: "Meteojob" },
+  { value: "indeed", label: "Indeed" },
+  { value: "freework", label: "Free-Work" },
+  { value: "teamtailor", label: "Teamtailor" },
   { value: "imported", label: "Imported / Manual" },
 ];
 

@@ -71,4 +71,14 @@ ALTER TABLE "public"."jobs" ADD COLUMN IF NOT EXISTS "fr_thin_ad" boolean GENERA
 -- 3. Record migration
 INSERT INTO "public"."schema_migrations" ("version") VALUES ('fr_20261206_01_hidden_reason_and_thin_ads') ON CONFLICT DO NOTHING;`,
   },
+  {
+    id: "fr_20261206_02_also_on",
+    title: "Other sites of a job",
+    description: "The other sites that posted the same job (duplicates merged by src/lib/fr/dedup.ts), shown as \"Aussi sur\".",
+    sql: `-- 1. [{provider, url}] of the duplicates of this job found on other sites.
+ALTER TABLE "public"."jobs" ADD COLUMN IF NOT EXISTS "fr_also_on" jsonb;
+
+-- 2. Record migration
+INSERT INTO "public"."schema_migrations" ("version") VALUES ('fr_20261206_02_also_on') ON CONFLICT DO NOTHING;`,
+  },
 ];
