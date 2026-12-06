@@ -10,6 +10,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ScrapedJob } from "@/lib/scraper/types";
+import { hideWithReasons } from "./hiddenJobs";
 
 const GENERIC_COMPANY_WORDS = new Set([
   "groupe", "group", "the", "les", "le", "la", "l", "societe", "sas", "sa", "sarl", "cabinet", "agence",
@@ -190,5 +191,63 @@ async function mergeIntoTwin(supabase: SupabaseClient, twin: KnownJob, dup: Scra
     if (error) console.warn(`[Doublons] Mise à jour de ${twin.job_id} impossible : ${error.message}`);
   } catch (err: any) {
     console.warn(`[Doublons] Mise à jour de ${twin.job_id} impossible : ${err?.message || err}`);
+  }
+}
+
+/** Temp agencies and recruitment firms: the same title in two towns is two different jobs. */
+const AGENCY =
+  /adecco|randstad|manpower|synergie|\bactual\b|adequat|proman|\bcrit\b|start people|samsic|partnaire|interim|intérim|supplay|temporis|expectra|hays|michael page|page personnel|winsearch|ambitio|tandem|work ?& ?you|skills|n[ée]odyme|fed (finance|business|human)|mateam|leader|gezim|appel m[ée]dical/i;
+
+/**
+ * Some employers post one ad in several towns (the same "Assistant comptable" in 7 nearby towns).
+ * The save step keeps them all (a far copy may be hidden by the distance filter while a near one must
+ * stay), so once the filters have run, only the oldest still visible copy stays visible: the newly
+ * saved copies of a visible ad from the same employer are hidden. Agencies and anonymous employers are
+ * left alone. Never throws.
+ */
+export async function hideMultiTownCopies(supabase: SupabaseClient, newIds: string[]): Promise<number> {
+  if (newIds.length === 0) return 0;
+  try {
+    const since = new Date(Date.now() - 45 * 86_400_000).toISOString();
+    const { data, error } = await supabase
+      .from("jobs")
+      .select("job_id, company, job_title, location, scraped_at")
+      .is("is_interested", null)
+      .gte("scraped_at", since)
+      .order("scraped_at", { ascending: true })
+      .limit(5000);
+    if (error) throw new Error(error.message);
+    const fresh = new Set(newIds);
+    // Oldest first: existing jobs, then the new ones in saving order (scraped_at decreases with the
+    // batch order, so ties are broken by the batch position).
+    const rows = (data || []).sort((a, b) => {
+      const fa = fresh.has(String(a.job_id)) ? 1 : 0;
+      const fb = fresh.has(String(b.job_id)) ? 1 : 0;
+      if (fa !== fb) return fa - fb;
+      return fa ? String(b.scraped_at).localeCompare(String(a.scraped_at)) : String(a.scraped_at).localeCompare(String(b.scraped_at));
+    });
+    const kept = new Map<string, { job_id: string; location: string | null }>();
+    const hits: { id: string; reason: string; title: string | null }[] = [];
+    for (const row of rows) {
+      if (isAnonymousCompany(row.company) || AGENCY.test(row.company || "")) continue;
+      const key = fuzzyJobKey(row.company, row.job_title);
+      if (!key) continue;
+      const first = kept.get(key);
+      if (!first) {
+        kept.set(key, { job_id: String(row.job_id), location: row.location ?? null });
+        continue;
+      }
+      if (fresh.has(String(row.job_id))) {
+        const town = (first.location || "").split(/[,(]/)[0].trim() || "?";
+        hits.push({ id: String(row.job_id), reason: `duplicate: ${town}`, title: row.job_title ?? null });
+      }
+    }
+    if (hits.length === 0) return 0;
+    await hideWithReasons(supabase, hits);
+    console.log(`✓ ${hits.length} copie(s) d'une même annonce publiée dans plusieurs villes masquée(s).`);
+    return hits.length;
+  } catch (err: any) {
+    console.warn(`[Doublons] Annonces multi-villes non vérifiées : ${err?.message || err}`);
+    return 0;
   }
 }

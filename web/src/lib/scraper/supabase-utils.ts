@@ -4,7 +4,7 @@ import { DreamJobProfile, Resume, SearchLocation } from "@/types";
 import { resolveGeoLocation } from "../setup/geoLocations";
 import { hideExcludedCompanyJobs } from "@/lib/fr/companyFilter";
 import { hideFilteredJobs } from "@/lib/fr/jobFilters";
-import { dropFuzzyDuplicates } from "@/lib/fr/dedup";
+import { dropFuzzyDuplicates, hideMultiTownCopies } from "@/lib/fr/dedup";
 
 export interface LoadedScraperSettings {
   scrapingSources: string[];
@@ -349,6 +349,8 @@ export async function saveJobsToSupabase(
     if (Array.isArray(data)) {
       const inserted = new Set(data.map((d) => String(d.job_id)));
       await hideFilteredJobs(supabase, validJobs.filter((j) => inserted.has(String(j.job_id))));
+      // Fork: one ad posted in several towns stays visible once (src/lib/fr/dedup.ts)
+      await hideMultiTownCopies(supabase, [...inserted]);
     }
 
     const savedCount = Array.isArray(data) ? data.length : validJobs.length;

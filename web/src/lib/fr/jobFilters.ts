@@ -31,6 +31,8 @@ interface Place {
   name: string;
   lat: number;
   lon: number;
+  /** Set when the location was only a department ("Maine-et-Loire"): its code. */
+  department?: string;
 }
 
 function normalize(value: string): string {
@@ -150,10 +152,43 @@ async function locateDepartment(name: string): Promise<Place | null> {
     const first = list.filter((c) => c.centre?.coordinates).sort((a, b) => (b.population ?? 0) - (a.population ?? 0))[0];
     if (!first?.centre?.coordinates) return null;
     const [lon, lat] = first.centre.coordinates;
-    return { name: `${first.nom} (${name})`, lat, lon };
+    return { name: `${first.nom} (${name})`, lat, lon, department: code };
   } catch {
     return null;
   }
+}
+
+const nearestCache = new Map<string, Promise<number | null>>();
+
+/**
+ * Distance from `center` to the closest town of a department: a job located only by its department
+ * ("Maine-et-Loire") may be anywhere in it, so it is kept when part of the department is in range.
+ */
+function nearestInDepartment(code: string, center: Place): Promise<number | null> {
+  const key = `${code}|${center.lat},${center.lon}`;
+  let promise = nearestCache.get(key);
+  if (!promise) {
+    promise = (async () => {
+      try {
+        const params = new URLSearchParams({ codeDepartement: code, fields: "centre" });
+        const res = await fetch(`https://geo.api.gouv.fr/communes?${params}`, { signal: AbortSignal.timeout(10000) });
+        if (!res.ok) return null;
+        const list = (await res.json()) as Array<{ centre?: { coordinates?: [number, number] } }>;
+        let best: number | null = null;
+        for (const c of list) {
+          if (!c.centre?.coordinates) continue;
+          const [lon, lat] = c.centre.coordinates;
+          const km = distanceKm(center, { name: "", lat, lon });
+          if (best === null || km < best) best = km;
+        }
+        return best;
+      } catch {
+        return null;
+      }
+    })();
+    nearestCache.set(key, promise);
+  }
+  return promise;
 }
 
 export function distanceKm(a: Place, b: Place): number {
@@ -194,6 +229,11 @@ export async function buildJobFilter(settings: JobFilterSettings) {
       if (area && (!place || distanceKm(place, area) > 40)) place = area;
     }
     if (!place) return settings.keep_unknown_location ? null : `distance: location "${job.location ?? ""}" unknown`;
+    if (place.department) {
+      // Only the department is known: kept when part of it is within range.
+      const nearest = await nearestInDepartment(place.department, center);
+      if (nearest !== null && nearest <= settings.max_km) return null;
+    }
     const km = distanceKm(center, place);
     return km > settings.max_km ? `distance: ${place.name}, ${Math.round(km)} km` : null;
   };
