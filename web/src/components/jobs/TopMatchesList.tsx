@@ -1,5 +1,6 @@
 "use client";
 
+import { formatSalary, formatSalaryShort } from "@/lib/fr/salary";
 import { REMOTE_BADGE_CLASSES, remoteBadge } from "@/lib/fr/remote";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
@@ -772,7 +773,7 @@ export default function TopMatchesList({
                           })()}
                           {(job.salary_min || job.salary_max) && (
                             <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80">
-                              {job.salary_currency || "$"}{job.salary_min ? (job.salary_min > 1000 ? `${Math.round(job.salary_min / 1000)}k` : job.salary_min) : ""}{job.salary_min && job.salary_max ? "-" : ""}{job.salary_max ? (job.salary_max > 1000 ? `${Math.round(job.salary_max / 1000)}k` : job.salary_max) : ""}
+                              {formatSalaryShort(job)}
                             </span>
                           )}
                         </div>
@@ -914,11 +915,7 @@ export default function TopMatchesList({
                         <span className="text-zinc-300">·</span>
                         <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
                           <Banknote size={12} className="inline mr-1 text-emerald-600" />
-                          {selectedJob.salary_currency || "USD"}{" "}
-                          {selectedJob.salary_min ? selectedJob.salary_min.toLocaleString() : ""}
-                          {selectedJob.salary_min && selectedJob.salary_max ? " - " : ""}
-                          {selectedJob.salary_max ? selectedJob.salary_max.toLocaleString() : ""}{" "}
-                          / {selectedJob.salary_period || "mo"}
+                          {formatSalary(selectedJob)}
                         </span>
                       </>
                     )}
