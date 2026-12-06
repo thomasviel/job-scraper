@@ -1,0 +1,66 @@
+# Fork addition: checks every 6 hours that each person's tasks ran recently and that no workflow
+# failed in the last 24 hours. Opens a GitHub issue (one per person, plus one for failed runs)
+# when something is wrong, and closes it when everything is fine again. GitHub e-mails the
+# repository owner about new issues.
+name: Health Check
+
+on:
+  schedule:
+    - cron: "40 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  actions: read
+
+jobs:
+  tasks:
+    runs-on: ubuntu-latest
+    environment: ${{ matrix.person }}
+    strategy:
+      fail-fast: false
+      matrix:
+        person: ${{ fromJSON(vars.PEOPLE || '["annest"]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: "web/package-lock.json"
+      - run: npm --prefix web ci
+      - name: Check the last runs
+        id: check
+        working-directory: web
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npx tsx scripts/health-check.ts
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROBLEMS: ${{ steps.check.outputs.problems }}
+          TITLE: "Tâches en retard : ${{ matrix.person }}"
+        run: bash .github/scripts/sync-health-issue.sh
+
+  failed-runs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: List workflows that failed in the last 24 hours
+        id: failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          list=$(gh run list -R "$GITHUB_REPOSITORY" --status failure --created ">=$since" -L 50 \
+            --json workflowName,url,createdAt -q '.[] | "- \(.workflowName) (\(.createdAt)) : \(.url)"')
+          { echo "problems<<EOF_PROBLEMS"; echo "$list"; echo "EOF_PROBLEMS"; } >> "$GITHUB_OUTPUT"
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROBLEMS: ${{ steps.failed.outputs.problems }}
+          TITLE: "Workflows en échec"
+        run: bash .github/scripts/sync-health-issue.sh

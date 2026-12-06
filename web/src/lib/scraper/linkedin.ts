@@ -70,6 +70,8 @@ export async function fetchLinkedInJobIds(
   const geoIdParam = effectiveGeoId ? `&geoId=${encodeURIComponent(String(effectiveGeoId))}` : "";
 
   const fWtParam = config.f_WT ? `&f_WT=${encodeURIComponent(config.f_WT)}` : "";
+  // Fork: radius around the location (without it, LinkedIn widens small towns to far-away cities).
+  const distanceParam = config.distanceMiles ? `&distance=${config.distanceMiles}` : "";
   const sortByParam = `&sortBy=${config.sortBy === "recent" ? "DD" : "R"}`;
   const client = getLinkedInClient();
 
@@ -82,7 +84,7 @@ export async function fetchLinkedInJobIds(
       searchQuery
     )}&location=${encodeURIComponent(effectiveLocation)}${geoIdParam}&f_TPR=${config.jobPostingDate}&f_JT=${
       config.jobType
-    }${fWtParam}${sortByParam}&start=${start}`;
+    }${fWtParam}${distanceParam}${sortByParam}&start=${start}`;
 
     if (start > 0) {
       const sleepTime = hadRateLimit ? randomBetween(15.0, 24.0) : randomBetween(8.0, 16.0);

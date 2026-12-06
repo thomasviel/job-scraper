@@ -23,7 +23,7 @@ import {
   LinkedInFunnelMetrics,
 } from "../src/lib/scraper";
 import { withTelemetry } from "../src/lib/telemetry";
-import { loadLinkedInRemoteConfig } from "../src/lib/fr/linkedinRemote"; // Fork
+import { loadLinkedInRemoteConfig, linkedInDistanceMiles } from "../src/lib/fr/linkedinRemote"; // Fork
 
 interface CliArgs {
   source?: "all" | "linkedin" | "careers_future" | "ats" | "remote_ok";
@@ -175,6 +175,12 @@ async function runScraper(ctx?: any) {
     if (!cli.force && remainingDailyTarget <= 0) {
       console.log(`[LinkedIn] Daily safety limit of ${dailyTarget} jobs already reached today. Halting LinkedIn scraping.`);
     } else if (queries.length > 0) {
+      // Fork: LinkedIn radius from the distance filter (Settings > French sources > Filters).
+      const distanceMiles = await linkedInDistanceMiles(supabase);
+      if (distanceMiles) {
+        settings.linkedinConfig.distanceMiles = distanceMiles;
+        console.log(`[LinkedIn] Rayon de recherche : ${distanceMiles} miles autour de "${settings.linkedinConfig.location}".`);
+      }
       const funnelResult = await runLinkedInGlobalFunnel({
         queries,
         location: settings.linkedinConfig.location,

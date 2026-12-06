@@ -1,5 +1,6 @@
 "use client";
 
+import { isThinAd, THIN_AD_LABEL, THIN_AD_TITLE } from "@/lib/fr/thinAd";
 import { formatSalary, formatSalaryShort } from "@/lib/fr/salary";
 import { REMOTE_BADGE_CLASSES, remoteBadge } from "@/lib/fr/remote";
 import { useState, useEffect, useCallback, useMemo } from "react";
@@ -363,11 +364,14 @@ export default function TopMatchesList({
     });
   };
 
-  const handleMarkAsApplied = async () => {
-    if (!selectedJob || selectedJob.status === "applied") {
+  const handleMarkAsApplied = async (specificJob?: Job) => {
+    // Fork: also called from the quick actions of each list item (specificJob).
+    const targetJob = specificJob ?? selectedJob;
+    if (!targetJob || targetJob.status === "applied") {
       return;
     }
-    const targetJobId = selectedJob.job_id;
+    const targetJobId = targetJob.job_id;
+    const isSelectedTarget = selectedJob?.job_id === targetJobId;
     if (updatingAppliedJobIds[targetJobId]) return;
 
     markJobMutated(targetJobId);
@@ -389,7 +393,9 @@ export default function TopMatchesList({
       },
     }));
 
-    if (nextCandidate) {
+    if (!isSelectedTarget) {
+      // Quick action on another job: the selection stays as it is.
+    } else if (nextCandidate) {
       handleJobSelect(nextCandidate);
     } else {
       setSelectedJob(null);
@@ -754,6 +760,47 @@ export default function TopMatchesList({
                           <span>{job.location || "Remote"}</span>
                         </p>
 
+                        {/* Fork: quick actions on each job, easy to reach on a phone */}
+                        <div className="mt-2 flex flex-wrap gap-1.5" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            onClick={() => handleSetInterest(true, job.job_id)}
+                            disabled={Boolean(updatingInterestJobIds[job.job_id])}
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                              job.is_interested === true
+                                ? "border-blue-600 bg-blue-600 text-white"
+                                : "border-blue-200 bg-white text-blue-700 hover:bg-blue-50"
+                            }`}
+                          >
+                            <ThumbsUp size={12} fill={job.is_interested === true ? "currentColor" : "none"} />
+                            Ça m&apos;intéresse
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSetInterest(false, job.job_id)}
+                            disabled={Boolean(updatingInterestJobIds[job.job_id])}
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                              job.is_interested === false
+                                ? "border-rose-600 bg-rose-600 text-white"
+                                : "border-rose-200 bg-white text-rose-700 hover:bg-rose-50"
+                            }`}
+                          >
+                            <ThumbsDown size={12} fill={job.is_interested === false ? "currentColor" : "none"} />
+                            Pas pour moi
+                          </button>
+                          {job.status !== "applied" && (
+                            <button
+                              type="button"
+                              onClick={() => handleMarkAsApplied(job)}
+                              disabled={Boolean(updatingAppliedJobIds[job.job_id])}
+                              className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-2.5 py-1 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-50"
+                            >
+                              <CheckCircle size={12} />
+                              J&apos;ai postulé
+                            </button>
+                          )}
+                        </div>
+
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
                           <span className="text-[11px] text-indigo-700/80 font-medium capitalize">
                             {job.provider === "careers_future"
@@ -790,6 +837,11 @@ export default function TopMatchesList({
                             >
                               {totalScore}%
                             </div>
+                            {isThinAd(job as any) && (
+                              <span className="text-[10px] font-medium text-zinc-500" title={THIN_AD_TITLE}>
+                                {THIN_AD_LABEL}
+                              </span>
+                            )}
                             <div className="flex items-center gap-1 text-[10px]">
                               {/* Fork: the ATS score is shown only when it differs from the overall one (Dream mode) */}
                               {job.dream_score !== undefined && job.dream_score !== null && (
@@ -940,6 +992,11 @@ export default function TopMatchesList({
                         <span>{selectedJob.total_score ?? selectedJob.resume_score}%</span>
                         <span className="text-xs font-semibold opacity-75">Match</span>
                       </div>
+                      {isThinAd(selectedJob as any) && (
+                        <div className="text-[10px] font-medium mt-0.5 text-right opacity-80" title={THIN_AD_TITLE}>
+                          {THIN_AD_LABEL}
+                        </div>
+                      )}
                       <div className="text-[10px] font-medium mt-0.5 flex items-center gap-1.5 justify-end">
                         {selectedJob.dream_score !== null && selectedJob.dream_score !== undefined && (
                           <span className="text-blue-700 font-semibold">ATS {selectedJob.resume_score}%</span>
@@ -1024,7 +1081,7 @@ export default function TopMatchesList({
                   {/* Mark as Applied Action (Blue when unapplied / Emerald when applied) */}
                   {selectedJob.status !== "applied" ? (
                     <button
-                      onClick={handleMarkAsApplied}
+                      onClick={() => handleMarkAsApplied()}
                       disabled={isSelectedJobUpdatingApplied}
                       className="inline-flex items-center gap-1.5 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs sm:text-sm font-semibold rounded-lg transition-colors shadow-2xs disabled:opacity-50 cursor-pointer"
                     >

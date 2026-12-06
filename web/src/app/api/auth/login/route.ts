@@ -5,6 +5,7 @@ import {
   ROLE_COOKIE,
   SESSION_COOKIE,
   authConfigured,
+  accountLocked,
   checkCredentials,
   cookieOptions,
   logAccess,
@@ -29,12 +30,24 @@ export async function POST(request: Request) {
     /* empty body: refused below */
   }
   const userAgent = request.headers.get("user-agent");
+  const name = login.trim().toLowerCase();
+  const known = name === ADMIN_LOGIN || name === userLogin();
+
+  // 5 failed attempts in a row lock the account for 15 minutes (the password is not even checked).
+  if (known && (await accountLocked(name))) {
+    await logAccess("failed_login", name, userAgent);
+    await new Promise((r) => setTimeout(r, 1000));
+    return NextResponse.json(
+      { error: "Trop d'essais : ce compte est bloqué pendant 15 minutes. Réessaie plus tard." },
+      { status: 429 }
+    );
+  }
+
   const session = login && password ? await checkCredentials(login, password) : null;
 
   if (!session) {
     // Only a known login is written to the log (never what was typed otherwise).
-    const name = login.trim().toLowerCase();
-    await logAccess("failed_login", name === ADMIN_LOGIN || name === userLogin() ? name : "inconnu", userAgent);
+    await logAccess("failed_login", known ? name : "inconnu", userAgent);
     // Slows down password guessing.
     await new Promise((r) => setTimeout(r, 1000));
     return NextResponse.json({ error: "Identifiant ou mot de passe incorrect." }, { status: 401 });

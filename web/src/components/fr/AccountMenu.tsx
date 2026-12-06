@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { LogOut, ScrollText } from "lucide-react";
+import { EyeOff, LogOut, ScrollText } from "lucide-react";
 
 /** Fork addition: "Journal" (admin only) and "Se déconnecter" links of the nav bar (src/lib/fr/auth.ts). */
 export function useFrRole(): "admin" | "user" | null {
@@ -32,6 +32,12 @@ export default function AccountMenu({ mobile = false, onNavigate }: { mobile?: b
         <Link href="/admin/connexions" className={item} onClick={onNavigate} title="Journal des connexions">
           <ScrollText size={18} className={icon} />
           <span>Journal</span>
+        </Link>
+      )}
+      {role === "admin" && (
+        <Link href="/admin/ecartees" className={item} onClick={onNavigate} title="Offres écartées par les filtres">
+          <EyeOff size={18} className={icon} />
+          <span>Écartées</span>
         </Link>
       )}
       <button type="button" onClick={logout} className={item} title="Se déconnecter">

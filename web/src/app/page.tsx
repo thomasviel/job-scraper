@@ -17,6 +17,7 @@ import PipelineFunnel from "@/components/dashboard/PipelineFunnel";
 import TopMatchesPreview from "@/components/dashboard/TopMatchesPreview";
 import ActivityChart from "@/components/dashboard/ActivityChart";
 import DailyBoost from "@/components/fr/DailyBoost";
+import AdminStatus from "@/components/fr/AdminStatus";
 
 export const dynamic = "force-dynamic";
 
@@ -117,6 +118,7 @@ export default async function Home() {
       )}
 
       {/* Fork: daily joke / encouragement / progress note (Settings > French sources) */}
+      <AdminStatus />
       <DailyBoost />
 
       <DashboardHero

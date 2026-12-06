@@ -47,4 +47,28 @@ ALTER TABLE "public"."fr_access_log" ENABLE ROW LEVEL SECURITY;
 -- 2. Record migration
 INSERT INTO "public"."schema_migrations" ("version") VALUES ('fr_20261205_01_access_log') ON CONFLICT DO NOTHING;`,
   },
+  {
+    id: "fr_20261206_01_hidden_reason_and_thin_ads",
+    title: "Hidden job reasons, ads without text",
+    description:
+      "Why a job was hidden by the filters (admin page), the AI second opinion on suspicious ones, and a flag for jobs saved without the ad text (indicative score).",
+    sql: `-- 1. Why the filters hid a job (src/lib/fr/jobFilters.ts), shown on /admin/ecartees.
+ALTER TABLE "public"."jobs" ADD COLUMN IF NOT EXISTS "fr_hidden_reason" text;
+ALTER TABLE "public"."jobs" ADD COLUMN IF NOT EXISTS "fr_hidden_at" timestamp with time zone;
+-- A hidden job whose title still matches what the person looks for, and the AI's opinion on it.
+ALTER TABLE "public"."jobs" ADD COLUMN IF NOT EXISTS "fr_hidden_suspect" boolean;
+ALTER TABLE "public"."jobs" ADD COLUMN IF NOT EXISTS "fr_ai_verdict" text;
+ALTER TABLE "public"."jobs" ADD COLUMN IF NOT EXISTS "fr_ai_checked_at" timestamp with time zone;
+CREATE INDEX IF NOT EXISTS "jobs_fr_hidden_at_idx" ON "public"."jobs" ("fr_hidden_at" DESC) WHERE "fr_hidden_reason" IS NOT NULL;
+
+-- 2. Ads saved without their text (e-mail alerts): the score only rests on the title.
+ALTER TABLE "public"."jobs" ADD COLUMN IF NOT EXISTS "fr_thin_ad" boolean GENERATED ALWAYS AS (
+  coalesce(length("description"), 0) < 400
+  OR "description" ILIKE '%Pas de texte d''annonce%'
+  OR "description" ILIKE '%sans texte dans l''e-mail%'
+) STORED;
+
+-- 3. Record migration
+INSERT INTO "public"."schema_migrations" ("version") VALUES ('fr_20261206_01_hidden_reason_and_thin_ads') ON CONFLICT DO NOTHING;`,
+  },
 ];

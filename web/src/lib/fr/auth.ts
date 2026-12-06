@@ -189,6 +189,33 @@ export async function logAccess(kind: AccessKind, account: string, userAgent: st
   }
 }
 
+/** Failed attempts in a row that lock an account, and for how long. */
+export const LOCK_AFTER_FAILURES = 5;
+export const LOCK_MS = 15 * 60 * 1000;
+
+/**
+ * True when the account's last LOCK_AFTER_FAILURES log lines are all failed logins within the last
+ * LOCK_MS. A successful login (or the lock running out) unlocks it. Fails open if the log is unreadable.
+ */
+export async function accountLocked(account: string): Promise<boolean> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return false;
+  try {
+    const since = new Date(Date.now() - LOCK_MS).toISOString();
+    const res = await fetch(
+      `${url.replace(/\/$/, "")}/rest/v1/fr_access_log?select=kind&account=eq.${encodeURIComponent(account)}` +
+        `&kind=in.(login,failed_login)&at=gte.${encodeURIComponent(since)}&order=at.desc&limit=${LOCK_AFTER_FAILURES}`,
+      { headers: { apikey: key, Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(3000) }
+    );
+    if (!res.ok) return false;
+    const rows = (await res.json()) as { kind: string }[];
+    return rows.length >= LOCK_AFTER_FAILURES && rows.every((r) => r.kind === "failed_login");
+  } catch {
+    return false;
+  }
+}
+
 export function cookieOptions(secure: boolean, httpOnly = true) {
   return { httpOnly, secure, sameSite: "lax" as const, path: "/", maxAge: COOKIE_MAX_AGE };
 }

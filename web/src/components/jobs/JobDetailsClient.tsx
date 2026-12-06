@@ -1,5 +1,6 @@
 "use client";
 
+import { isThinAd, THIN_AD_LABEL, THIN_AD_TITLE } from "@/lib/fr/thinAd";
 import { formatSalary } from "@/lib/fr/salary";
 import { REMOTE_BADGE_CLASSES, remoteBadge } from "@/lib/fr/remote";
 import { useState, useMemo } from "react";
@@ -346,6 +347,11 @@ export default function JobDetailsClient({
                   <span>{job.total_score ?? job.resume_score}%</span>
                   <span className="text-xs font-semibold opacity-75">Match</span>
                 </div>
+                {isThinAd(job as any) && (
+                  <div className="text-[11px] font-medium mt-0.5 text-right opacity-80" title={THIN_AD_TITLE}>
+                    {THIN_AD_LABEL}
+                  </div>
+                )}
                 <div className="text-[11px] font-medium mt-0.5 flex items-center gap-1.5 justify-end">
                   {/* Fork: the ATS score is shown only when it differs from the overall one (Dream mode) */}
                   {job.dream_score !== null && job.dream_score !== undefined && (

@@ -8,6 +8,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadFrSourceSettings, type CompanyExclusionSettings } from "./config";
+import { hideWithReasons } from "./hiddenJobs";
 
 interface JobLike {
   job_id: string | number;
@@ -70,12 +71,10 @@ export async function hideExcludedCompanyJobs(
       .filter((h) => h.reason);
     if (hits.length === 0) return;
 
-    const { error } = await supabase
-      .from("jobs")
-      .update({ is_interested: false })
-      .in("job_id", hits.map((h) => h.id))
-      .is("is_interested", null);
-    if (error) throw new Error(error.message);
+    await hideWithReasons(
+      supabase,
+      hits.map((h) => ({ id: h.id, reason: h.reason! }))
+    );
     for (const h of hits) console.log(`  ⊘ Hidden (excluded company): ${h.company} [${h.reason}]`);
     console.log(`✓ ${hits.length} job(s) from excluded companies hidden (saved as not interested).`);
   } catch (err: any) {

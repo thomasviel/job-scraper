@@ -92,6 +92,8 @@ export interface LinkedInConfig {
   jobType: string;
   jobPostingDate: string;
   f_WT: string;
+  /** Fork: search radius in miles around the location (LinkedIn "distance"); unset = LinkedIn's default. */
+  distanceMiles?: number;
   sortBy?: LinkedInSortBy;
   relevanceStrictness?: LinkedInRelevanceStrictness;
 }

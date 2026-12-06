@@ -108,6 +108,8 @@ export async function getTopScoredJobs(
   } else {
     // Default: Overall composite match score (50% ATS + 50% Dream)
     query = query
+      // Fork: jobs saved without their ad text (indicative score) come after the others.
+      .order("fr_thin_ad", { ascending: true, nullsFirst: true })
       .order("total_score", { ascending: false, nullsFirst: false })
       .order("resume_score", { ascending: false })
       .order("scraped_at", { ascending: false })

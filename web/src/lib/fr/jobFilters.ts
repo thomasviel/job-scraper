@@ -14,6 +14,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadFrSourceSettings, type JobFilterSettings } from "./config";
 import { isFullyRemote, remoteStatus } from "./remote";
+import { hideWithReasons } from "./hiddenJobs";
 
 export { isFullyRemote };
 
@@ -34,6 +35,11 @@ interface Place {
 
 function normalize(value: string): string {
   return ` ${value
+    // Fork: keep languages whose name is mostly symbols apart ("C#" is not "C", ".NET" is not "net").
+    .replace(/c\s*#/gi, " csharp ")
+    .replace(/f\s*#/gi, " fsharp ")
+    .replace(/c\s*\+\+/gi, " cplusplus ")
+    .replace(/\.net\b/gi, " dotnet ")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
@@ -204,21 +210,14 @@ export async function hideFilteredJobs(
     const settings = (await loadFrSourceSettings(supabase)).filters;
     if (!settings.distance_enabled && !settings.exclude_no_remote && settings.excluded_title_words.length === 0) return 0;
     const check = await buildJobFilter(settings);
-    const hits: { id: string; label: string; reason: string }[] = [];
+    const hits: { id: string; label: string; reason: string; title: string | null }[] = [];
     for (const job of jobs) {
       const reason = await check(job);
-      if (reason) hits.push({ id: String(job.job_id), label: `${job.job_title ?? "?"} — ${job.location ?? "?"}`, reason });
+      if (reason) hits.push({ id: String(job.job_id), label: `${job.job_title ?? "?"} — ${job.location ?? "?"}`, reason, title: job.job_title ?? null });
     }
     if (hits.length === 0) return 0;
 
-    if (!options.dryRun) {
-      const { error } = await supabase
-        .from("jobs")
-        .update({ is_interested: false })
-        .in("job_id", hits.map((h) => h.id))
-        .is("is_interested", null);
-      if (error) throw new Error(error.message);
-    }
+    if (!options.dryRun) await hideWithReasons(supabase, hits);
     for (const h of hits) console.log(`  ⊘ ${options.dryRun ? "Would hide" : "Hidden"}: ${h.label} [${h.reason}]`);
     console.log(`✓ ${hits.length} job(s) ${options.dryRun ? "would be hidden" : "hidden"} by the filters (saved as not interested).`);
     return hits.length;
