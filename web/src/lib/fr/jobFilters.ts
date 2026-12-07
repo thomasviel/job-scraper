@@ -164,6 +164,31 @@ const nearestCache = new Map<string, Promise<number | null>>();
  * Distance from `center` to the closest town of a department: a job located only by its department
  * ("Maine-et-Loire") may be anywhere in it, so it is kept when part of the department is in range.
  */
+let regionDepartmentsPromise: Promise<Map<string, string[]>> | null = null;
+
+/** Department codes of a French region named alone ("Île-de-France, France"), else null. */
+async function regionDepartments(location: string): Promise<{ name: string; codes: string[] } | null> {
+  const name = location.split(",")[0].trim();
+  if (!name || normalize(name).trim() === "france") return null;
+  regionDepartmentsPromise ??= Promise.all([
+    fetch("https://geo.api.gouv.fr/regions?fields=nom,code", { signal: AbortSignal.timeout(10000) }).then((r) => (r.ok ? r.json() : [])),
+    fetch("https://geo.api.gouv.fr/departements?fields=code,codeRegion", { signal: AbortSignal.timeout(10000) }).then((r) => (r.ok ? r.json() : [])),
+  ])
+    .then(([regions, departments]: [Array<{ nom: string; code: string }>, Array<{ code: string; codeRegion: string }>]) => {
+      const byRegion = new Map<string, string[]>();
+      for (const r of regions) byRegion.set(normalize(r.nom), departments.filter((d) => d.codeRegion === r.code).map((d) => d.code));
+      // English names LinkedIn sometimes uses.
+      for (const [en, fr] of [["brittany", "bretagne"], ["normandy", "normandie"]]) {
+        const codes = byRegion.get(normalize(fr));
+        if (codes) byRegion.set(normalize(en), codes);
+      }
+      return byRegion;
+    })
+    .catch(() => new Map<string, string[]>());
+  const codes = (await regionDepartmentsPromise).get(normalize(name));
+  return codes && codes.length ? { name, codes } : null;
+}
+
 function nearestInDepartment(code: string, center: Place): Promise<number | null> {
   const key = `${code}|${center.lat},${center.lon}`;
   let promise = nearestCache.get(key);
@@ -231,6 +256,18 @@ export async function buildJobFilter(settings: JobFilterSettings) {
     if (!center) return null;
     if (settings.keep_remote && isFullyRemote(job)) return null;
     const parsed = parseTown(job.location || "");
+    if (!parsed) {
+      // Only a region ("Île-de-France, France", LinkedIn): kept when part of it is within range.
+      const region = await regionDepartments(job.location || "");
+      if (region) {
+        const nearest = await Promise.all(region.codes.map((c) => nearestInDepartment(c, center!)));
+        const known = nearest.filter((n): n is number => n !== null);
+        if (known.length === region.codes.length && Math.min(...known) > settings.max_km) {
+          return `distance: ${region.name} (région), ${Math.round(Math.min(...known))} km`;
+        }
+        return null;
+      }
+    }
     let place = parsed ? await locateTown(parsed.town, parsed.department) : null;
     // "Bierné, Château-Gontier" (Adzuna): the second part is a nearby town, not a department. When the
     // first town is unknown or far from it (a homonym elsewhere in France), the second one is used.
