@@ -52,7 +52,11 @@ export async function POST(req: Request) {
 
     const saved = await saveFrSourceSettings(supabase, {
       ...incoming,
-      adzuna: { ...incoming.adzuna, app_key: appKey, last_run_at: current.adzuna.last_run_at },
+      // A request without "adzuna" (a save of another section) keeps the stored Adzuna settings.
+      adzuna:
+        body?.adzuna === undefined
+          ? current.adzuna
+          : { ...incoming.adzuna, app_key: appKey, last_run_at: current.adzuna.last_run_at },
       // A request without "remote" (older client) keeps the stored remote settings.
       remote: body?.remote === undefined ? current.remote : incoming.remote,
       companies: body?.companies === undefined ? current.companies : incoming.companies,
