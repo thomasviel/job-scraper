@@ -3,6 +3,7 @@
 import JobQuickActions from "@/components/fr/JobQuickActions";
 import { isThinAd, THIN_AD_LABEL, THIN_AD_TITLE } from "@/lib/fr/thinAd";
 import AlsoOn from "@/components/fr/AlsoOn";
+import Requirements from "@/components/fr/Requirements";
 import { formatSalary, formatSalaryShort } from "@/lib/fr/salary";
 import { REMOTE_BADGE_CLASSES, remoteBadge } from "@/lib/fr/remote";
 import { useState, useEffect, useCallback, useMemo } from "react";
@@ -796,6 +797,7 @@ export default function TopMatchesList({
                               {formatSalaryShort(job)}
                             </span>
                           )}
+                          <Requirements description={job.description} />
                         </div>
                       </div>
 
@@ -1008,6 +1010,7 @@ export default function TopMatchesList({
                     <ExternalLink size={14} />
                   </Link>
                   <AlsoOn alsoOn={(selectedJob as any).fr_also_on} />
+                  <Requirements description={selectedJob.description} />
 
                   {/* Tailored Resume Action (Emerald when ready / Purple when tailor available) */}
                   {hasCustomResume ? (

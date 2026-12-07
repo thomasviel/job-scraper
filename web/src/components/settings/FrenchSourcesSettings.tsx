@@ -431,7 +431,10 @@ export function FrenchSourcesSettings() {
             >
               Exclure stages, alternances et apprentissages
             </button>
-            <p className={hintClass}>Mots entiers, sans tenir compte des majuscules ni des accents, séparés par des virgules.</p>
+            <p className={hintClass}>
+              Mots entiers, sans tenir compte des majuscules ni des accents, séparés par des virgules. Pour garder
+              certains titres : « Comptable sauf assistant comptable / secrétaire comptable ».
+            </p>
           </div>
           <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
             <input

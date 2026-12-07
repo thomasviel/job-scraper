@@ -204,7 +204,14 @@ export function distanceKm(a: Place, b: Place): number {
  * ("title: stage", "distance: Rennes, 87 km"), or null when the job is kept.
  */
 export async function buildJobFilter(settings: JobFilterSettings) {
-  const words = settings.excluded_title_words.map((w) => [w, normalize(w)] as const).filter(([, n]) => n.trim());
+  // "Comptable sauf assistant comptable / secrétaire comptable": the word excludes a title unless
+  // the title holds one of the exceptions ("Assistant(e) comptable" counts as "assistant comptable").
+  const words = settings.excluded_title_words
+    .map((w) => {
+      const [word, except = ""] = w.split(/\s+sauf\s+/i);
+      return { label: word.trim(), word: normalize(word), except: except.split("/").map(normalize).filter((e) => e.trim()) };
+    })
+    .filter((w) => w.word.trim());
   let center: Place | null = null;
   if (settings.distance_enabled && settings.center_town) {
     center = await locateTown(settings.center_town);
@@ -213,8 +220,11 @@ export async function buildJobFilter(settings: JobFilterSettings) {
 
   return async (job: FilterableJob): Promise<string | null> => {
     const title = normalize(job.job_title || "");
-    const byWord = words.find(([, n]) => title.includes(n));
-    if (byWord) return `title: ${byWord[0]}`;
+    const plainTitle = title.replace(/ e(?= )/g, "");
+    const byWord = words.find(
+      (w) => title.includes(w.word) && !w.except.some((e) => title.includes(e) || plainTitle.includes(e))
+    );
+    if (byWord) return `title: ${byWord.label}`;
 
     if (settings.exclude_no_remote && remoteStatus(job) === "none") return "remote: the ad rules remote work out";
 
