@@ -9,6 +9,7 @@ const LABELS: Record<string, string> = {
   meteojob: "Meteojob",
   freework: "Free-Work",
   indeed: "Indeed",
+  francetravail: "France Travail",
   ashby: "Ashby",
   greenhouse: "Greenhouse",
   lever: "Lever",

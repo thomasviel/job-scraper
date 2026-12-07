@@ -39,8 +39,14 @@ recherche publiques**, sans compte, à faible volume, comme une personne qui con
 
 2. **Recherches publiques** (Claude in Chrome, nouvel onglet, refermé à la fin) : 2 ou 3 intitulés
    principaux par personne, triés par date, offres des 7 derniers jours si le site le permet.
-   - France Travail : formulaire de recherche (mots-clés + commune + rayon), case « offres
-     partenaires » cochée.
+   - France Travail : **jamais le formulaire de recherche** (son robots.txt interdit les adresses
+     contenant `motsCles=`). Utiliser les pages « métier + département » de son plan du site
+     (`/rechercheoffre/sitemap/croisements-metiers-departements.xml`), autorisées :
+     Céline : `https://candidat.francetravail.fr/offres/emploi/secretaire/maine-et-loire/s12m19d49`,
+     `…/comptable/maine-et-loire/s12m1d49`, et les mêmes pour `mayenne/…d53` et
+     `loire-atlantique/…d44` ; Annest : `…/developpeur-web/haute-garonne/s28m7d31` et `s29m2d31`.
+     Ne garder ensuite que les villes dans le rayon. Les offres France Travail arrivent aussi par
+     l'alerte e-mail de Céline (lue par la collecte, source « France Travail »).
    - Meteojob : `https://www.meteojob.com/jobs?what=<intitulé>&where=<ville>`.
    - Choisir le service public (Céline) : mots-clés « secrétaire », « assistant administratif »,
      « comptable » autour de Segré (mairies, communautés de communes).

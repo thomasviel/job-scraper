@@ -23,6 +23,7 @@ const PROVIDER_OPTIONS: FilterOption[] = [
   { value: "meteojob", label: "Meteojob" },
   { value: "indeed", label: "Indeed" },
   { value: "freework", label: "Free-Work" },
+  { value: "francetravail", label: "France Travail" },
   { value: "teamtailor", label: "Teamtailor" },
   { value: "imported", label: "Imported / Manual" },
 ];
