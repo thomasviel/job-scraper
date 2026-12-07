@@ -56,8 +56,10 @@ export function parseFranceTravailEmail(html: string): FranceTravailEmailJob[] {
     // The title is the text of the outer span before the nested company and place spans.
     const title = clean(head.clone().children().remove().end().text());
     if (!title) return;
-    const company = (parts[0] || "").replace(/\s*-\s*$/, "").trim() || null;
-    const location = parts[1] || null;
+    // "Company - " then "49 - Town"; without a company name only the place is there.
+    const isPlace = (t: string) => /^(?:\d{2}|2[AB]|97\d)\s*-\s*\S/i.test(t);
+    const location = parts.find(isPlace) || null;
+    const company = (parts.find((t) => t && !isPlace(t)) || "").replace(/\s*-\s*$/, "").trim() || null;
 
     // Contract, working time, excerpt: the table rows after the title row, up to "Offre n°".
     const card = $(a).closest("table");

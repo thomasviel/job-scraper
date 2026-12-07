@@ -111,6 +111,8 @@ export function reasonLabel(reason: string | null): string {
       return `Trop loin : ${detail.replace(/^location "(.*)" unknown$/, "lieu « $1 » inconnu")}`;
     case "remote":
       return "Sans télétravail";
+    case "adzuna":
+      return `Titre hors des mots obligatoires Adzuna (${detail})`;
     case "duplicate":
       return `Même annonce, déjà affichée pour ${detail}`;
     default:
