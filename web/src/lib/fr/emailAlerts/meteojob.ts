@@ -36,9 +36,14 @@ export function meteojobJobId(href: string): string | null {
   return path.match(/\/jobs\/(\d{5,})$/)?.[1] ?? path.match(/\/candidat\/offres\/offre-d-emploi-[^/]*-(\d{5,})$/)?.[1] ?? null;
 }
 
-/** Training-course ads mixed with the jobs ("Formations éligibles au CPF..."). */
-function isTrainingAd(title: string): boolean {
-  return /^formations?\b/i.test(title);
+/**
+ * Training-course ads mixed with the jobs: "Formations éligibles au CPF...", "BTS Gestion de la PME
+ * (préparation à un diplôme de niveau 5)", "Secrétaire médicale (Formation certification
+ * professionnelle)". The e-mail title can differ from the page's, so both are checked, with the text.
+ */
+export function isTrainingAd(title: string, description = ""): boolean {
+  if (/^formations?\b|\(\s*formation\b|préparation à un diplôme|\bcertification professionnelle\b/i.test(title)) return true;
+  return /financées? par (?:votre |le )?CPF|éligibles? au CPF|\bformation à distance\b|\bformez-vous\b/i.test(description);
 }
 
 /** Lists the jobs of a Meteojob alert e-mail (HTML body). */
@@ -139,6 +144,10 @@ export async function meteojobEmailJobsToScraped(
     const page = options.fetchPages === false ? null : await fetchMeteojobJobPage(j.id);
     if (page === "gone") {
       console.log(`[Meteojob] Offre ${j.id} expirée ou retirée, ignorée.`);
+      continue;
+    }
+    if (page && isTrainingAd(page.job_title || "", page.description || "")) {
+      console.log(`[Meteojob] Offre ${j.id} : publicité pour une formation, ignorée.`);
       continue;
     }
     out.push({
