@@ -9,7 +9,7 @@ import {
   getTopScoredJobs,
   getUserProfileByEmail,
   getAppliedJobsCountsLastNDays,
-  getLastScrapedAt,
+  getLastSearchAt,
 } from "@/lib/supabase/queries";
 import DashboardHero from "@/components/dashboard/DashboardHero";
 import KpiCards from "@/components/dashboard/KpiCards";
@@ -52,7 +52,7 @@ export default async function Home() {
       getAppliedJobsCountsLastNDays(14).catch(
         () => [] as { date: string; count: number }[],
       ),
-      getLastScrapedAt().catch(() => null),
+      getLastSearchAt().catch(() => null),
     ]);
 
   if (appSettings?.setup_completed === true) {

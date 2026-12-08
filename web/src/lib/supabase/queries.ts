@@ -435,6 +435,8 @@ export interface JobsTabCounts {
   newCount: number;
   matchesCount: number;
   tailoredCount: number;
+  /** Fork: end of the last successful search (e-mail alerts or scraper), shown above the list. */
+  lastSearchAt?: string | null;
 }
 
 // Helper to fetch live counts for all 3 Jobs Hub tabs in parallel
@@ -481,6 +483,7 @@ export async function getJobsTabCounts(): Promise<JobsTabCounts> {
     newCount: newRes.count ?? 0,
     matchesCount: matchesRes.count ?? 0,
     tailoredCount: tailoredRes.count ?? 0,
+    lastSearchAt: await getLastSearchAt().catch(() => null),
   };
 }
 
@@ -1334,6 +1337,23 @@ export async function getAppliedJobsCountsLastNDays(
  * Gets the most recent job scrape timestamp (latest scraped_at across all jobs).
  * @returns ISO timestamp string or null when no jobs exist yet.
  */
+/**
+ * Fork: end of the last successful search for jobs (e-mail alerts or scraper run), from
+ * automation_runs. Unlike getLastScrapedAt, it moves on even when a run finds nothing new.
+ */
+export async function getLastSearchAt(): Promise<string | null> {
+  const supabase = createSupabaseStaticClient();
+  const { data, error } = await supabase
+    .from("automation_runs")
+    .select("completed_at, started_at")
+    .in("status", ["success", "warning"])
+    .or("workflow_name.ilike.Email Alerts%,workflow_name.ilike.Daily Job Scraper%")
+    .order("started_at", { ascending: false })
+    .limit(1);
+  if (error) throw new Error(error.message);
+  return data?.[0]?.completed_at ?? data?.[0]?.started_at ?? null;
+}
+
 export async function getLastScrapedAt(): Promise<string | null> {
   const supabase = createSupabaseStaticClient();
 

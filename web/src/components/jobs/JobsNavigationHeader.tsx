@@ -1,5 +1,6 @@
 "use client";
 
+import LastSearch from "@/components/fr/LastSearch";
 import Link from "next/link";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -93,6 +94,11 @@ export default function JobsNavigationHeader({
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-zinc-900">{title}</h1>
           <p className="mt-0.5 text-xs sm:text-sm text-zinc-500">{subtitle}</p>
+          {tabCounts?.lastSearchAt && (
+            <div className="mt-2">
+              <LastSearch at={tabCounts.lastSearchAt} />
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
