@@ -62,6 +62,7 @@ const VAGUE_PLACES = new Set(
  * Town and department of a job location, as written by the sources:
  *   "Château-Gontier-sur-Mayenne, Pays de la Loire, France"  (LinkedIn)
  *   "Greater Nantes Metropolitan Area"                       (LinkedIn)
+ *   "Greater Paris Metropolitan Region"                      (LinkedIn)
  *   "Laval (53), France"                                      (HelloWork)
  *   "Segré, Maine-et-Loire"                                   (Adzuna)
  *   "49 - Segré-en-Anjou Bleu"                                (France Travail)
@@ -77,7 +78,7 @@ export function parseTown(location: string): { town: string; department: string 
   town = town
     .replace(/\(.*?\)/g, " ")
     .replace(/^\s*(greater|région de|region de|agglomération de|secteur)\s+/i, "")
-    .replace(/\s+(metropolitan area|area|et périphérie|et alentours)\s*$/i, "")
+    .replace(/\s+(metropolitan (?:area|region)|area|et périphérie|et alentours)\s*$/i, "")
     .replace(/\b\d{5}\b/g, " ")
     .replace(/\s+/g, " ")
     .trim();
