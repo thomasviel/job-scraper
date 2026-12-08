@@ -2,17 +2,14 @@
 name: Job Scorer
 
 on:
-  schedule:
-    # Runs every 4 hours at minute 17 (off-peak to bypass GitHub Actions runner queue delays)
-    - cron: "17 */4 * * *"
   workflow_dispatch:
     inputs:
       person:
         description: "Une seule personne (vide = toutes celles de la variable PEOPLE)"
         type: string
         default: ""
-  # Fork: also score right after each collection, for every person (the 4-hour schedule stays
-  # as a catch-up: each run scores a limited batch).
+  # Fork: also score right after each collection, for every person (no schedule of its own: the hourly
+  # e-mail alerts run is followed by a scoring run, which catches up on what is left).
   workflow_run:
     workflows:
       - "Daily Job Scraper (toutes les personnes)"

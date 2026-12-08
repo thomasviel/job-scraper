@@ -12,6 +12,11 @@ on:
         type: string
         default: ""
 
+# Fork: never two runs at once (a start that comes while one is running waits for it).
+concurrency:
+  group: job-manager
+  cancel-in-progress: false
+
 jobs:
   manage:
     runs-on: ubuntu-latest
