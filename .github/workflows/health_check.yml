@@ -5,8 +5,8 @@
 name: Health Check
 
 on:
-  schedule:
-    - cron: "40 */6 * * *"
+  # Fork: started by Supabase cron (supabase_setup/cron_dispatch_annest.sql, every 6 hours), not by GitHub's
+  # scheduler, which skipped most runs.
   workflow_dispatch:
 
 permissions:

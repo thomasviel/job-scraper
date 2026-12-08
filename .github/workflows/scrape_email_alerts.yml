@@ -6,9 +6,8 @@
 name: Email Alerts Scraper
 
 on:
-  schedule:
-    # Every hour (GitHub may delay or skip scheduled runs). Jobs already saved are skipped.
-    - cron: "5 * * * *"
+  # Fork: started by Supabase cron (supabase_setup/cron_dispatch_annest.sql, every hour at :05), not by GitHub's
+  # scheduler, which skipped most runs.
   workflow_dispatch:
     inputs:
       person:

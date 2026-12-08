@@ -2,9 +2,8 @@
 name: Daily Job Manager
 
 on:
-  schedule:
-    # Runs daily at 17:25 UTC (off-peak to prevent runner delays; 1:25 AM SGT next day)
-    - cron: "25 17 * * *"
+  # Fork: started by Supabase cron (supabase_setup/cron_dispatch_annest.sql, daily at 2:30 Paris time), not by GitHub's
+  # scheduler, which skipped most runs.
   workflow_dispatch:
     inputs:
       person:

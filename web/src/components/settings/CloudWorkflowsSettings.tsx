@@ -75,17 +75,19 @@ const WORKFLOWS: {
     id: "scrape_jobs.yml",
     workflowId: "scrape_jobs",
     name: "Daily Job Scraper",
-    schedule: "Hourly gatekeeper (12 * * * *)",
-    cron: "12 * * * *",
-    description: "Evaluates your local timezone schedule hourly and scrapes active sources (LinkedIn, CareersFuture, RemoteOK, Direct ATS) for fresh postings.",
+    // Fork: started by Supabase cron at 3:00 and 12:00 Paris time (supabase_setup/cron_dispatch_annest.sql).
+    schedule: "3h00 et 12h00 (heure de Paris)",
+    cron: "0 3,12 * * *",
+    description: "Scrapes active sources (LinkedIn, CareersFuture, RemoteOK, Direct ATS) for fresh postings.",
     badge: "TypeScript Engine",
   },
   {
     id: "score_jobs.yml",
     workflowId: "score_jobs",
     name: "AI Job Scorer",
-    schedule: "Every 4 hours (offset :17)",
-    cron: "17 */4 * * *",
+    // Fork: no schedule of its own, runs after each collection.
+    schedule: "Après chaque collecte",
+    cron: "workflow_run",
     description: "Evaluates unscored jobs against your Master Resume and generates ATS fit scores.",
     badge: "Node.js Worker",
   },
@@ -404,6 +406,10 @@ export function CloudWorkflowsSettings({ settings, onChange, onNavigateToLogs }:
             </div>
             <p className="text-xs text-slate-500 mt-1">
               Select your local timezone and preferred daily run time. The background workflow evaluates hourly and scrapes fresh jobs at your scheduled time.
+            </p>
+            {/* Fork: the collection is now started at fixed times, so this setting is not used. */}
+            <p className="text-xs font-semibold text-amber-700 mt-1">
+              Ce réglage n&apos;est plus utilisé : la collecte est lancée chaque jour à 3h00 et 12h00 (heure de Paris), pour toutes les personnes.
             </p>
           </div>
 

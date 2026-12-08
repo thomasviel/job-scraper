@@ -4,9 +4,8 @@
 name: Daily Job Scraper (toutes les personnes)
 
 on:
-  schedule:
-    # Runs hourly at minute 12 (off-peak to evaluate user's configured local timezone schedule)
-    - cron: "12 * * * *"
+  # Fork: started by Supabase cron (supabase_setup/cron_dispatch_annest.sql, at 3:00 and 12:00 Paris time), not by GitHub's
+  # scheduler, which skipped most runs.
   workflow_dispatch:
 
 # Fork: never two runs at once (a start that comes while one is running waits for it).
