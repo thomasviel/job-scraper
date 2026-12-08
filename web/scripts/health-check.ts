@@ -8,6 +8,10 @@
 import fs from "fs";
 import { createSupabaseStaticClient } from "../src/utils/supabase/server";
 
+// Names of the GitHub workflows that are disabled (one per line, from the Health Check workflow):
+// their task is not checked.
+const DISABLED = (process.env.DISABLED_WORKFLOWS || "").split("\n").map((n) => n.trim()).filter(Boolean);
+
 const TASKS: { label: string; match: RegExp; maxHours: number }[] = [
   { label: "Lecture des e-mails", match: /^Email Alerts/, maxHours: 8 },
   { label: "Collecte de toutes les sources", match: /^Daily Job Scraper/, maxHours: 30 },
@@ -28,6 +32,11 @@ async function main() {
   const problems: string[] = [];
   if (error) problems.push(`Base illisible : ${error.message}`);
   for (const t of TASKS) {
+    const off = DISABLED.find((n) => t.match.test(n));
+    if (off) {
+      console.log(`– ${t.label} : non vérifié (workflow « ${off} » désactivé)`);
+      continue;
+    }
     const ok = (data || []).find((r) => t.match.test(r.workflow_name || "") && (r.status === "success" || r.status === "warning"));
     const hours = ok ? (Date.now() - Date.parse(ok.started_at)) / 3_600_000 : null;
     if (hours === null) problems.push(`${t.label} : aucune réussite depuis 7 jours`);

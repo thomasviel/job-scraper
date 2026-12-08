@@ -1,5 +1,5 @@
 # Fork addition: checks every 6 hours that each person's tasks ran recently and that no workflow
-# failed in the last 24 hours. Opens a GitHub issue (one per person, plus one for failed runs)
+# failed in the last 24 hours (disabled workflows are skipped). Opens a GitHub issue (one per person, plus one for failed runs)
 # when something is wrong, and closes it when everything is fine again. GitHub e-mails the
 # repository owner about new issues.
 name: Health Check
@@ -30,10 +30,18 @@ jobs:
           cache: "npm"
           cache-dependency-path: "web/package-lock.json"
       - run: npm --prefix web ci
+      - name: List the disabled workflows
+        id: disabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          names=$(gh workflow list -R "$GITHUB_REPOSITORY" --all --json name,state -q '.[] | select(.state != "active") | .name')
+          { echo "names<<EOF_NAMES"; echo "$names"; echo "EOF_NAMES"; } >> "$GITHUB_OUTPUT"
       - name: Check the last runs
         id: check
         working-directory: web
         env:
+          DISABLED_WORKFLOWS: ${{ steps.disabled.outputs.names }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -55,8 +63,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          # Failures of a workflow that has since been disabled are not reported.
+          disabled=$(gh workflow list -R "$GITHUB_REPOSITORY" --all --json name,state -q '[.[] | select(.state != "active") | .name]')
           list=$(gh run list -R "$GITHUB_REPOSITORY" --status failure --created ">=$since" -L 50 \
-            --json workflowName,url,createdAt -q '.[] | select(.workflowName != "Health Check") | "- \(.workflowName) (\(.createdAt)) : \(.url)"')
+            --json workflowName,url,createdAt \
+            | jq -r --argjson disabled "$disabled" '.[] | select(.workflowName != "Health Check" and (.workflowName | IN($disabled[]) | not)) | "- \(.workflowName) (\(.createdAt)) : \(.url)"')
           { echo "problems<<EOF_PROBLEMS"; echo "$list"; echo "EOF_PROBLEMS"; } >> "$GITHUB_OUTPUT"
       - name: Open, update or close the issue
         env:
