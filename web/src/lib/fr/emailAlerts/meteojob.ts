@@ -41,6 +41,20 @@ export function meteojobJobId(href: string): string | null {
  * (préparation à un diplôme de niveau 5)", "Secrétaire médicale (Formation certification
  * professionnelle)". The e-mail title can differ from the page's, so both are checked, with the text.
  */
+/**
+ * Some job pages give only the country ("France") as the place. The town from the alert e-mail is
+ * then used, else the "Localisation : Bonneuil-sur-Marne (94)" line of the ad, so the distance
+ * filter can still work.
+ */
+export function meteojobLocation(pageLocation?: string | null, emailLocation?: string | null, description?: string | null): string | null {
+  const vague = (l?: string | null) => !l || /^france$/i.test(l.trim());
+  if (!vague(pageLocation)) return pageLocation!;
+  if (!vague(emailLocation)) return /\bfrance\b/i.test(emailLocation!) ? emailLocation! : `${emailLocation}, France`;
+  const m = (description || "").match(/\b(?:localisation|lieu(?: de travail)?)\s*:?\**\s*:?\s*([A-ZÀ-Ý][\p{L}'’ -]+?)\s*\((\d{2}|2A|2B)\)/iu);
+  if (m) return `${m[1].trim()} (${m[2]}), France`;
+  return pageLocation || emailLocation || null;
+}
+
 export function isTrainingAd(title: string, description = ""): boolean {
   if (/^formations?\b|\(\s*formation\b|préparation à un diplôme|\bcertification professionnelle\b/i.test(title)) return true;
   return /financées? par (?:votre |le )?CPF|éligibles? au CPF|\bformation à distance\b|\bformez-vous\b/i.test(description);
@@ -155,7 +169,7 @@ export async function meteojobEmailJobsToScraped(
       provider: METEOJOB_PROVIDER,
       job_title: page?.job_title || j.title,
       company: page?.company || j.company,
-      location: page?.location || (j.location ? (/\bfrance\b/i.test(j.location) ? j.location : `${j.location}, France`) : null),
+      location: meteojobLocation(page?.location, j.location, page?.description),
       level: null,
       description:
         page?.description ||

@@ -71,8 +71,11 @@ export function parseAdzunaEmail(html: string): AdzunaEmailJob[] {
         .replace(/<[^>]+>/g, " ")
     );
     const parts = cheerio.load(`<p>${line}</p>`)("p").text().trim().split(" - ");
-    // Salary: "13.5 - 13.5 € (Euros) par heure", "37 000,00 - 42 000,00 EUR", "425 eur per day".
-    const isMoney = (p: string) => /^[\d\s.,]+$/.test(p.trim()) || /€|\beur\b/i.test(p);
+    // Salary: "13.5 - 13.5 € (Euros) par heure", "37 000,00 - 42 000,00 EUR", "425 eur per day",
+    // "35000 Euros par an", "A négocier".
+    // Also "35000 Euros par an" and "A négocier" (no amount): otherwise taken for the town.
+    const isMoney = (p: string) =>
+      /^[\d\s.,]+$/.test(p.trim()) || /€|\beuros?\b/i.test(p) || /^[àa] n[ée]gocier$/i.test(p.trim());
     const salaryAt = parts.findIndex((p, i) => i > 0 && isMoney(p));
     const salaryParts = salaryAt > 0 ? parts.splice(salaryAt) : [];
     const PER: Record<string, string> = { hour: "heure", day: "jour", month: "mois", year: "an", annum: "an" };
