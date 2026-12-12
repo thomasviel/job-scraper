@@ -256,18 +256,22 @@ export async function buildJobFilter(settings: JobFilterSettings) {
 
     if (!center) return null;
     if (settings.keep_remote && isFullyRemote(job)) return null;
+    // A region ("Île-de-France, France", LinkedIn): kept when part of it is within range. Returns
+    // undefined when the text is not a region.
+    const byRegion = async (location: string): Promise<string | null | undefined> => {
+      const region = await regionDepartments(location);
+      if (!region) return undefined;
+      const nearest = await Promise.all(region.codes.map((c) => nearestInDepartment(c, center!)));
+      const known = nearest.filter((n): n is number => n !== null);
+      if (known.length === region.codes.length && Math.min(...known) > settings.max_km) {
+        return `distance: ${region.name} (région), ${Math.round(Math.min(...known))} km`;
+      }
+      return null;
+    };
     const parsed = parseTown(job.location || "");
     if (!parsed) {
-      // Only a region ("Île-de-France, France", LinkedIn): kept when part of it is within range.
-      const region = await regionDepartments(job.location || "");
-      if (region) {
-        const nearest = await Promise.all(region.codes.map((c) => nearestInDepartment(c, center!)));
-        const known = nearest.filter((n): n is number => n !== null);
-        if (known.length === region.codes.length && Math.min(...known) > settings.max_km) {
-          return `distance: ${region.name} (région), ${Math.round(Math.min(...known))} km`;
-        }
-        return null;
-      }
+      const verdict = await byRegion(job.location || "");
+      if (verdict !== undefined) return verdict;
     }
     let place = parsed ? await locateTown(parsed.town, parsed.department) : null;
     // "Bierné, Château-Gontier" (Adzuna): the second part is a nearby town, not a department. When the
@@ -276,7 +280,14 @@ export async function buildJobFilter(settings: JobFilterSettings) {
       const area = await locateTown(parsed.department);
       if (area && (!place || distanceKm(place, area) > 40)) place = area;
     }
-    if (!place) return settings.keep_unknown_location ? null : `distance: location "${job.location ?? ""}" unknown`;
+    if (!place) {
+      // Town not found ("Montereau-faut-Yonne" for Montereau-Fault-Yonne): the region that follows it
+      // ("…, Île-de-France, France") still tells whether the job can be within range.
+      const rest = (job.location || "").split(",").slice(1).join(",").trim();
+      const verdict = rest ? await byRegion(rest) : undefined;
+      if (verdict !== undefined) return verdict;
+      return settings.keep_unknown_location ? null : `distance: location "${job.location ?? ""}" unknown`;
+    }
     if (place.department) {
       // Only the department is known: kept when part of it is within range.
       const nearest = await nearestInDepartment(place.department, center);

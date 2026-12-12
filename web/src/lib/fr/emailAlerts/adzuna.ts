@@ -75,8 +75,10 @@ export function parseAdzunaEmail(html: string): AdzunaEmailJob[] {
     // "35000 Euros par an", "A négocier".
     // Also "35000 Euros par an" and "A négocier" (no amount): otherwise taken for the town.
     const isMoney = (p: string) =>
-      /^[\d\s.,]+$/.test(p.trim()) || /€|\beuros?\b/i.test(p) || /^[àa] n[ée]gocier$/i.test(p.trim());
-    const salaryAt = parts.findIndex((p, i) => i > 0 && isMoney(p));
+      /^[\d\s.,]+$/.test(p.trim()) || /€|\beur(?:os?)?\b/i.test(p) || /^[àa] n[ée]gocier$/i.test(p.trim());
+    // "Capgemini - 31 - Haute-Garonne - De 40000.0 à 60000.0 EUR par an": "31" is the department.
+    const isDepartment = (i: number) => /^\s*(?:\d{2,3}|2[AB])\s*$/i.test(parts[i]) && i + 1 < parts.length && !isMoney(parts[i + 1]);
+    const salaryAt = parts.findIndex((p, i) => i > 0 && isMoney(p) && !isDepartment(i));
     const salaryParts = salaryAt > 0 ? parts.splice(salaryAt) : [];
     const PER: Record<string, string> = { hour: "heure", day: "jour", month: "mois", year: "an", annum: "an" };
     const salaryText = salaryParts.some((p) => /€/.test(p))
@@ -90,7 +92,11 @@ export function parseAdzunaEmail(html: string): AdzunaEmailJob[] {
         .replace(/\s*\bEUR\b\s*$/, " €")
         .replace(/\s+/g, " ")
         .trim() || null;
-    const rawLocation = parts.length > 1 ? parts.pop()!.trim() : parts.pop()?.trim() || "";
+    let rawLocation = parts.length > 1 ? parts.pop()!.trim() : parts.pop()?.trim() || "";
+    // "31 - Haute-Garonne" -> "Haute-Garonne (31)"
+    if (parts.length > 1 && /^\s*(?:\d{2,3}|2[AB])\s*$/i.test(parts[parts.length - 1])) {
+      rawLocation = `${rawLocation} (${parts.pop()!.trim()})`;
+    }
     const company = parts.join(" - ").trim() || null;
     // "Le Lion-d'Angers, 49220, France, 49220" -> "Le Lion-d'Angers (49)"
     const postcode = rawLocation.match(/\b(\d{5})\b/)?.[1];

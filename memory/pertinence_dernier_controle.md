@@ -1,4 +1,4 @@
 # Dernier contrôle de pertinence (UTC)
 
-- annest : 2026-12-09T04:41Z
-- celine : 2026-12-09T04:41Z
+- annest : 2026-12-10T17:05Z
+- celine : 2026-12-10T17:05Z
