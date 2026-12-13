@@ -7,12 +7,12 @@ import { isAdminRequest } from "@/lib/fr/adminSession";
  * (from automation_runs), errors of the last run, failed logins, and hidden jobs to check.
  */
 
+// Fork: the French Sources workflow (Adzuna API) is disabled since 2026-12-07: not listed.
 const TASKS: { label: string; match: RegExp; maxHours: number }[] = [
-  { label: "E-mails", match: /^Email Alerts/, maxHours: 8 },
-  { label: "Toutes les sources", match: /^Daily Job Scraper/, maxHours: 30 },
-  { label: "Sources françaises", match: /^French Sources/, maxHours: 30 },
-  { label: "Notation", match: /^AI Job Scorer/, maxHours: 30 },
-  { label: "Gestion des offres", match: /^Job Expiration/, maxHours: 30 },
+  { label: "Lecture des e-mails d'alerte", match: /^Email Alerts/, maxHours: 8 },
+  { label: "Collecte (3h et 12h)", match: /^Daily Job Scraper/, maxHours: 30 },
+  { label: "Notation par l'IA", match: /^AI Job Scorer/, maxHours: 30 },
+  { label: "Vérification des offres expirées", match: /^Job Expiration/, maxHours: 30 },
 ];
 
 function ago(iso: string): string {
@@ -60,27 +60,46 @@ export default async function AdminStatus() {
   const pending = s.filter((x) => !x.fr_ai_verdict).length;
   const anyWarning = tasks.some((t) => t.late || t.issue) || failedLogins >= 10 || relevant > 0;
 
+  // What needs a look, in plain words, shown first.
+  const problems = [
+    ...tasks.filter((t) => t.late).map((t) => `${t.label} : pas de passage réussi depuis plus de ${t.maxHours} h`),
+    ...tasks.filter((t) => !t.late && t.issue).map((t) => `${t.label} : erreur au dernier passage`),
+    ...(failedLogins >= 10 ? [`${failedLogins} connexions refusées en 24 h`] : []),
+  ];
+
   return (
-    <div
-      data-no-translate
-      className={`max-w-7xl mx-auto mt-4 px-4 sm:px-6 lg:px-8`}
-    >
+    <div data-no-translate className="max-w-7xl mx-auto mt-4 px-4 sm:px-6 lg:px-8">
       <div className={`rounded-xl border px-4 py-3 text-xs ${anyWarning ? "border-amber-300 bg-amber-50" : "border-slate-200 bg-white"}`}>
-        <p className="font-semibold text-slate-700">Admin</p>
+        <p className="font-semibold text-slate-700">
+          Admin : tâches automatiques{" "}
+          {problems.length === 0 ? (
+            <span className="font-normal text-emerald-700">✓ tout fonctionne</span>
+          ) : (
+            <span className="text-amber-800">⚠ à regarder</span>
+          )}
+        </p>
+        {problems.length > 0 && (
+          <ul className="mt-1 list-disc pl-5 text-amber-800 font-semibold">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        )}
         <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-slate-600">
           {tasks.map((t) => (
             <span key={t.label} className={t.late || t.issue ? "font-semibold text-amber-800" : ""} title={t.issue ?? undefined}>
-              {t.label} : {t.lastOk ? ago(t.lastOk.started_at) : "pas depuis 7 j"}
-              {t.late ? " ⚠" : ""}
+              {t.late || t.issue ? "⚠" : "✓"} {t.label} : {t.lastOk ? `réussie ${ago(t.lastOk.started_at)}` : "aucun passage réussi depuis 7 j"}
               {t.issue ? ` (${t.issue.slice(0, 60)})` : ""}
             </span>
           ))}
         </div>
         <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-slate-600">
-          <span className={failedLogins >= 10 ? "font-semibold text-amber-800" : ""}>Échecs de connexion (24 h) : {failedLogins}</span>
+          <span className={failedLogins >= 10 ? "font-semibold text-amber-800" : ""}>Connexions refusées (24 h) : {failedLogins}</span>
           <Link href="/admin/ecartees" className={`underline ${relevant > 0 ? "font-semibold text-amber-800" : ""}`}>
-            Offres écartées à vérifier : {relevant} jugée{relevant > 1 ? "s" : ""} pertinente{relevant > 1 ? "s" : ""} par l&apos;IA
-            {pending ? `, ${pending} en attente` : ""}
+            {relevant > 0
+              ? `⚠ ${relevant} offre${relevant > 1 ? "s" : ""} masquée${relevant > 1 ? "s" : ""} par les filtres mais jugée${relevant > 1 ? "s" : ""} pertinente${relevant > 1 ? "s" : ""} par l'IA : à vérifier`
+              : "Offres masquées par les filtres : aucune à vérifier"}
+            {pending ? ` (${pending} en attente de l'avis de l'IA)` : ""}
           </Link>
         </div>
       </div>
