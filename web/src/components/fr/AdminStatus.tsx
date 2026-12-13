@@ -115,10 +115,10 @@ export default async function AdminStatus() {
               {t.issue ? " (" : ""}
               {t.issue && t.runUrl ? (
                 <a href={t.runUrl} target="_blank" rel="noopener noreferrer" className="underline">
-                  {t.issue.slice(0, 120)}
+                  {t.issue.slice(0, 220)}
                 </a>
               ) : (
-                t.issue?.slice(0, 120)
+                t.issue?.slice(0, 220)
               )}
               {t.issue ? ")" : ""}
             </span>
