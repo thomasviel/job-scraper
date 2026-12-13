@@ -15,6 +15,16 @@ const TASKS: { label: string; match: RegExp; maxHours: number }[] = [
   { label: "Vérification des offres expirées", match: /^Job Expiration/, maxHours: 30 },
 ];
 
+/** A plain-French reading of the scraper's first error line. */
+function explainError(line: string): string {
+  const text = line.replace(/^\[ERROR\]\s*/, "");
+  if (/429/.test(text)) {
+    const source = text.match(/^\[([^\]]+)\]/)?.[1] ?? "le site";
+    return `${source} a refusé trop de demandes d'affilée (limite du site), une offre n'a pas pu être lue`;
+  }
+  return text;
+}
+
 function ago(iso: string): string {
   const h = (Date.now() - Date.parse(iso)) / 3_600_000;
   if (h < 1) return `il y a ${Math.max(1, Math.round(h * 60))} min`;
@@ -31,7 +41,7 @@ export default async function AdminStatus() {
   const [runs, failures, suspects] = await Promise.all([
     supabase
       .from("automation_runs")
-      .select("workflow_name, status, started_at, error_count, error_message")
+      .select("workflow_name, status, started_at, error_count, error_message, errors_list, github_run_url")
       .gte("started_at", since)
       .order("started_at", { ascending: false })
       .limit(400),
@@ -44,15 +54,28 @@ export default async function AdminStatus() {
       .gte("fr_hidden_at", new Date(Date.now() - 14 * 86_400_000).toISOString()),
   ]);
 
-  const rows = (runs.data || []) as { workflow_name: string; status: string; started_at: string; error_count: number | null; error_message: string | null }[];
+  const rows = (runs.data || []) as {
+    workflow_name: string;
+    status: string;
+    started_at: string;
+    error_count: number | null;
+    error_message: string | null;
+    errors_list: string[] | null;
+    github_run_url: string | null;
+  }[];
   const tasks = TASKS.map((t) => {
     const mine = rows.filter((r) => t.match.test(r.workflow_name || ""));
     const lastOk = mine.find((r) => r.status === "success" || r.status === "warning");
     const last = mine[0];
     const late = !lastOk || Date.now() - Date.parse(lastOk.started_at) > t.maxHours * 3_600_000;
     const failed = last && last.status !== "success" && last.status !== "warning" && last.status !== "running";
-    const issue = failed ? last.error_message || "échec" : last?.error_count ? `${last.error_count} erreur(s) au dernier passage` : null;
-    return { ...t, lastOk, late, issue };
+    const firstError = (last?.errors_list || []).find((e) => /^\[ERROR\]/.test(e)) ?? null;
+    const issue = failed
+      ? last.error_message || "échec"
+      : last?.error_count
+        ? `${last.error_count} erreur${last.error_count > 1 ? "s" : ""} au dernier passage${firstError ? ` : ${explainError(firstError)}` : ""}`
+        : null;
+    return { ...t, lastOk, late, issue, runUrl: issue ? last?.github_run_url ?? null : null };
   });
   const failedLogins = failures.count ?? 0;
   const s = (suspects.data || []) as { fr_ai_verdict: string | null }[];
@@ -89,7 +112,15 @@ export default async function AdminStatus() {
           {tasks.map((t) => (
             <span key={t.label} className={t.late || t.issue ? "font-semibold text-amber-800" : ""} title={t.issue ?? undefined}>
               {t.late || t.issue ? "⚠" : "✓"} {t.label} : {t.lastOk ? `réussie ${ago(t.lastOk.started_at)}` : "aucun passage réussi depuis 7 j"}
-              {t.issue ? ` (${t.issue.slice(0, 60)})` : ""}
+              {t.issue ? " (" : ""}
+              {t.issue && t.runUrl ? (
+                <a href={t.runUrl} target="_blank" rel="noopener noreferrer" className="underline">
+                  {t.issue.slice(0, 120)}
+                </a>
+              ) : (
+                t.issue?.slice(0, 120)
+              )}
+              {t.issue ? ")" : ""}
             </span>
           ))}
         </div>
