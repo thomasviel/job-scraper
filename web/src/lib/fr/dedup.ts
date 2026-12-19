@@ -13,7 +13,7 @@ import type { ScrapedJob } from "@/lib/scraper/types";
 import { hideWithReasons } from "./hiddenJobs";
 
 const GENERIC_COMPANY_WORDS = new Set([
-  "groupe", "group", "the", "les", "le", "la", "l", "societe", "sas", "sa", "sarl", "cabinet", "agence",
+  "groupe", "group", "the", "les", "le", "la", "l", "societe", "sas", "sa", "sarl", "cabinet", "agence", "mutuelle",
 ]);
 
 function words(value: string): string[] {
