@@ -65,9 +65,15 @@ jobs:
           since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
           # Failures of a workflow that has since been disabled are not reported.
           disabled=$(gh workflow list -R "$GITHUB_REPOSITORY" --all --json name,state -q '[.[] | select(.state != "active") | .name]')
-          list=$(gh run list -R "$GITHUB_REPOSITORY" --status failure --created ">=$since" -L 50 \
-            --json workflowName,url,createdAt \
-            | jq -r --argjson disabled "$disabled" '.[] | select(.workflowName != "Health Check" and (.workflowName | IN($disabled[]) | not)) | "- \(.workflowName) (\(.createdAt)) : \(.url)"')
+          # A failure is reported only while it is the workflow's latest finished run: a one-off failure
+          # (GitHub outage, network) followed by a successful run of the same workflow is not.
+          list=$(gh run list -R "$GITHUB_REPOSITORY" --created ">=$since" -L 300 \
+            --json workflowName,url,createdAt,status,conclusion \
+            | jq -r --argjson disabled "$disabled" '
+                [.[] | select(.status == "completed" and .conclusion != "cancelled" and .conclusion != "skipped")]
+                | group_by(.workflowName) | map(max_by(.createdAt))
+                | .[] | select(.conclusion == "failure" and .workflowName != "Health Check" and (.workflowName | IN($disabled[]) | not))
+                | "- \(.workflowName) (\(.createdAt)) : \(.url)"')
           { echo "problems<<EOF_PROBLEMS"; echo "$list"; echo "EOF_PROBLEMS"; } >> "$GITHUB_OUTPUT"
       - name: Open, update or close the issue
         env:
