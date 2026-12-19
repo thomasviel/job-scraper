@@ -204,6 +204,37 @@ async function runJobManager(ctx?: TelemetryContext) {
 
   const supabase = createSupabaseStaticClient();
 
+  // One-off repair: before 2026-12-19 every offer was checked on LinkedIn, so France Travail, Meteojob
+  // or e-mail alert offers were wrongly closed (their LinkedIn page does not exist). They are checked
+  // again with the right method and reopened when still online. Applied offers are reopened too, so
+  // they come back in the applications list. Once rechecked, last_checked is past the fix date.
+  if (!cli.dryRun) {
+    const { data: wronglyClosed } = await supabase
+      .from("jobs")
+      .select("job_id, job_title, company, last_checked, provider, posted_at, scraped_at")
+      .eq("is_active", false)
+      .eq("job_state", "closed")
+      .not("provider", "in", "(linkedin,greenhouse,lever,ashby,careers_future)")
+      .not("provider", "is", null)
+      .lt("last_checked", "2026-12-19T12:00:00Z")
+      .or("is_interested.is.null,is_interested.eq.true,application_date.not.is.null")
+      .limit(200);
+    let reopened = 0;
+    for (const job of (wronglyClosed || []) as JobToCheck[]) {
+      const alive = await checkJob(job);
+      const update: Record<string, unknown> = { last_checked: new Date().toISOString() };
+      if (alive === true) {
+        update.is_active = true;
+        update.job_state = "new";
+        reopened++;
+        console.log(`  ↺ Reopened ${job.job_id} ("${job.job_title}"): still online, wrongly closed by the old LinkedIn check.`);
+      }
+      await supabase.from("jobs").update(update).eq("job_id", job.job_id);
+      if (["francetravail", "meteojob"].includes(job.provider || "")) await sleep(2000 + Math.floor(Math.random() * 2000));
+    }
+    if (wronglyClosed?.length) console.log(`Repair: ${wronglyClosed.length} wrongly closed offer(s) rechecked, ${reopened} reopened.`);
+  }
+
   // Offers still shown in the lists (not hidden, not applied to) that weren't checked in the last day.
   // Applied offers are never closed here: closing would remove them from the applications list.
   const oneDayAgo = new Date(Date.now() - 20 * 60 * 60 * 1000).toISOString();
