@@ -57,6 +57,70 @@ function parseManagerCliArgs(): ManagerCliArgs {
   return result;
 }
 
+const BROWSER_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+/** Sources whose pages can't be read by a script (bot protection, tracking links, terms): an offer is
+ * considered gone after this many days, as job boards usually remove offers after about a month. */
+const MAX_AGE_DAYS_UNCHECKABLE = 30;
+
+interface JobToCheck {
+  job_id: string;
+  job_title: string | null;
+  company: string | null;
+  last_checked: string | null;
+  provider: string | null;
+  posted_at: string | null;
+  scraped_at: string | null;
+}
+
+/** France Travail public offer page: 404 once the offer is closed. */
+async function checkFranceTravail(id: string): Promise<boolean | null> {
+  try {
+    const res = await fetch(`https://candidat.francetravail.fr/offres/recherche/detail/${encodeURIComponent(id)}`, {
+      headers: { "User-Agent": BROWSER_UA, "Accept-Language": "fr-FR,fr;q=0.9" },
+      signal: AbortSignal.timeout(20000),
+    });
+    if (res.status === 404 || res.status === 410) return false;
+    if (!res.ok) return null;
+    const html = await res.text();
+    if (/n'est plus en ligne|offre cl[ôo]tur[ée]e/i.test(html)) return false;
+    return true;
+  } catch (err: any) {
+    console.warn(`  [France Travail] Network check error for ${id}:`, err.message);
+    return null;
+  }
+}
+
+/** Meteojob public offer page: a removed offer redirects to a search page. */
+async function checkMeteojob(id: string): Promise<boolean | null> {
+  try {
+    const res = await fetch(`https://www.meteojob.com/jobs/${encodeURIComponent(id)}`, {
+      headers: { "User-Agent": BROWSER_UA, "Accept-Language": "fr-FR,fr;q=0.9" },
+      signal: AbortSignal.timeout(20000),
+    });
+    if (res.status === 404 || res.status === 410) return false;
+    if (!res.ok) return null;
+    await res.body?.cancel();
+    return new URL(res.url).pathname.replace(/\/$/, "") === `/jobs/${id}`;
+  } catch (err: any) {
+    console.warn(`  [Meteojob] Network check error for ${id}:`, err.message);
+    return null;
+  }
+}
+
+async function checkJob(job: JobToCheck): Promise<boolean | null> {
+  const provider = job.provider || "linkedin";
+  const id = job.job_id.replace(/^[a-z_]+_/, "");
+  if (provider === "francetravail") return checkFranceTravail(id);
+  if (provider === "meteojob") return checkMeteojob(id);
+  if (provider === "linkedin" || provider === "careers_future" || ["greenhouse", "lever", "ashby"].includes(provider)) {
+    return checkJobActive(job.job_id, provider);
+  }
+  // HelloWork, Adzuna, Indeed, Free-Work…: pages not readable by a script, judged by age.
+  const since = job.posted_at || job.scraped_at;
+  if (!since) return true;
+  return Date.now() - new Date(since).getTime() < MAX_AGE_DAYS_UNCHECKABLE * 24 * 60 * 60 * 1000;
+}
+
 async function checkJobActive(jobId: string, provider?: string | null): Promise<boolean | null> {
   // 1. CareersFuture Liveness Check
   if (provider === "careers_future") {
@@ -136,21 +200,26 @@ async function checkJobActive(jobId: string, provider?: string | null): Promise<
 async function runJobManager(ctx?: TelemetryContext) {
   console.log("=== Starting Job Liveness Manager (TypeScript) ===");
   const cli = parseManagerCliArgs();
-  console.log(`[CLI] Options: limit=${cli.limit ?? "default (20)"}, force=${Boolean(cli.force)}, dryRun=${Boolean(cli.dryRun)}`);
+  console.log(`[CLI] Options: limit=${cli.limit ?? "default (80)"}, force=${Boolean(cli.force)}, dryRun=${Boolean(cli.dryRun)}`);
 
   const supabase = createSupabaseStaticClient();
 
-  // Find active jobs that haven't been checked recently (older than 3 days, or null last_checked)
-  const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
-  const limitCount = cli.limit || 20;
+  // Offers still shown in the lists (not hidden, not applied to) that weren't checked in the last day.
+  // Applied offers are never closed here: closing would remove them from the applications list.
+  const oneDayAgo = new Date(Date.now() - 20 * 60 * 60 * 1000).toISOString();
+  const limitCount = cli.limit || 80;
 
   let query = supabase
     .from("jobs")
-    .select("job_id, job_title, company, last_checked, provider")
-    .eq("is_active", true);
+    .select("job_id, job_title, company, last_checked, provider, posted_at, scraped_at")
+    .eq("is_active", true)
+    .eq("job_state", "new")
+    .in("status", ["new", "tailored", "resume_generated"])
+    .is("application_date", null)
+    .or("is_interested.is.null,is_interested.eq.true");
 
   if (!cli.force) {
-    query = query.or(`last_checked.is.null,last_checked.lt.${threeDaysAgo}`);
+    query = query.or(`last_checked.is.null,last_checked.lt.${oneDayAgo}`);
   }
 
   query = query.order("last_checked", { ascending: true, nullsFirst: true }).limit(limitCount);
@@ -178,7 +247,7 @@ async function runJobManager(ctx?: TelemetryContext) {
     const job = jobsToCheck[i];
     console.log(`[${i + 1}/${jobsToCheck.length}] Checking job ${job.job_id} ("${job.job_title}" at "${job.company}", Provider: ${job.provider || "linkedin"})...`);
 
-    const isActive = await checkJobActive(job.job_id, job.provider);
+    const isActive = await checkJob(job as JobToCheck);
 
     if (isActive === false) {
       console.log(`  ✗ Job ${job.job_id} is CLOSED / INACTIVE. Marking is_active=false.`);
@@ -214,7 +283,10 @@ async function runJobManager(ctx?: TelemetryContext) {
     }
 
     if (i < jobsToCheck.length - 1) {
-      const delay = Math.floor(Math.random() * 4000) + 4000; // 4 to 8s randomized delay
+      // Polite pace per site; age-only checks need no pause.
+      const next = jobsToCheck[i + 1];
+      const remote = ["linkedin", "francetravail", "meteojob", "careers_future"].includes(next.provider || "linkedin");
+      const delay = remote ? Math.floor(Math.random() * 3000) + 2000 : 0; // 2 to 5s randomized delay
       await sleep(delay);
     }
   }
