@@ -259,7 +259,9 @@ export async function hideMultiTownCopies(supabase: SupabaseClient, newIds: stri
  *   - they share a distinctive passage of the ad (8+ words in a row found in no other job of the
  *     last 60 days), and the employer names differ (one agency's boilerplate is not evidence);
  *   - or they have the same specific title (3+ words) and one of them has no employer name (France
- *     Travail partner copy).
+ *     Travail partner copy);
+ *   - or, same employer under another title, one ad is 90 %+ contained in the other (the start of an
+ *     ad on France Travail, posted in full on Meteojob).
  * The more complete copy stays visible (full ad text first, then the oldest); the other is hidden
  * with "copy: <title> (<employer>)". A new copy of a job the person applied to is hidden with
  * "applied-copy: …". Weaker likenesses (same title by two agencies, no ad text) are not hidden: the
@@ -287,7 +289,13 @@ interface CopyRow {
 }
 
 function adShingles(description: string | null): Set<string> {
-  const text = (description || "").replace(/Offre reçue par une alerte e-mail[\s\S]*$/i, " ");
+  const text = (description || "")
+    .replace(/Offre reçue par une alerte e-mail[\s\S]*$/i, " ")
+    // France Travail copies start with the contract and a heading the other sites don't have
+    .replace(/^\s*\*\*[^*]{1,40}\*\*\s*/, " ")
+    .replace(/^\s*(Descriptif|Description) du poste\s*:?\s*/i, " ")
+    // a cut ad ends with a truncated word ("A...", "d'étude...")
+    .replace(/\S*\.\.\.\s*$/, " ");
   const w = words(text);
   const out = new Set<string>();
   for (let i = 0; i + SHINGLE <= w.length; i++) out.add(w.slice(i, i + SHINGLE).join(" "));
@@ -323,10 +331,18 @@ export class CopyFinder {
       return "same title, no employer";
     const ra = isAnonymousCompany(a.company) ? "" : companyRoot(a.company!);
     const rb = isAnonymousCompany(b.company) ? "" : companyRoot(b.company!);
-    if (ra && ra === rb) return null; // same employer: handled by the checks above
     const sa = this.shingles.get(a.job_id);
     const sb = this.shingles.get(b.job_id);
     if (!sa || !sb) return null;
+    if (ra && ra === rb) {
+      // Same employer, other title: a copy only when one ad is (almost) entirely inside the other
+      // (the France Travail start of an ad posted in full on Meteojob). Shared boilerplate is not enough.
+      const [small, big] = sa.size <= sb.size ? [sa, sb] : [sb, sa];
+      if (ta === tb || small.size < 20) return null; // same title: handled by the checks above
+      let inside = 0;
+      for (const sh of small) if (big.has(sh)) inside++;
+      return inside / small.size >= 0.9 ? "same ad text, same employer" : null;
+    }
     let shared = 0;
     for (const sh of sa) if (sb.has(sh) && (this.df.get(sh) || 0) <= MAX_DF && ++shared >= MIN_SHARED) return "same ad text";
     return null;
