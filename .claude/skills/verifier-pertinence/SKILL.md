@@ -69,12 +69,27 @@ seulement l'offre.
    Regrouper les offres par cause. Pour les offres **masquées**, signaler celles qui semblent
    pertinentes (filtre trop strict) avec leur `fr_hidden_reason`.
 
+5 bis. **Doublons probables** : l'outil masque seul les copies certaines (motifs `copy:` et
+   `applied-copy:`, voir `hideCrossAgencyCopies` dans `web/src/lib/fr/dedup.ts`). Chercher les cas
+   plus faibles parmi les offres visibles de la personne (toutes, pas seulement les nouvelles) :
+   même ville ou villes voisines et
+   - même titre publié par deux agences ou sites différents ;
+   - même salaire exact et titre proche ;
+   - mêmes missions décrites autrement (ex. « création de codes produits », « saisie des heures… »),
+     ou une offre sans texte (Adzuna, Indeed) au même titre qu'une offre complète ;
+   - copie d'une offre où la personne a déjà postulé (`status` applied…, `application_date`).
+   En cas de doute, lire les annonces complètes (France Travail, Meteojob ; pas Indeed, HelloWork,
+   LinkedIn). Classer chaque cas : **certain** ou **probable**, avec l'indice. Proposer de masquer
+   la copie la moins complète avec le motif « doublon : même poste que <titre> (<agence>) » ou
+   « déjà postulé (même poste) », jamais sans accord.
+
 6. **Rapport**, par personne :
    - « N nouvelles offres visibles depuis <date> : X pertinentes, Y douteuses, Z hors sujet » ;
    - les offres pertinentes les plus intéressantes (titre, entreprise, ville) ;
    - les hors sujet, groupées par cause, avec la correction proposée précise (le mot ou
      l'entreprise exacte à ajouter, le fichier à corriger) ;
-   - les offres masquées à tort, s'il y en a.
+   - les offres masquées à tort, s'il y en a ;
+   - les doublons probables (étape 5 bis), avec l'indice et la copie à masquer.
    Si tout est pertinent, le dire en une ligne.
 
 7. **Corrections, seulement après accord** :

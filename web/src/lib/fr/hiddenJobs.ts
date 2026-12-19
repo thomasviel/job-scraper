@@ -1,5 +1,5 @@
 /**
- * Fork addition: what the filters hid, and why (admin page /admin/ecartees).
+ * Fork addition: what the filters hid, and why (page /ecartees, open to everyone).
  *
  * Every job hidden by a filter keeps its reason (fr_hidden_reason). A hidden job is "suspect" when
  * it was hidden by a title word or by the remote rule while its title still contains one of the
@@ -115,6 +115,10 @@ export function reasonLabel(reason: string | null): string {
       return `Titre hors des mots obligatoires Adzuna (${detail})`;
     case "duplicate":
       return `Même annonce, déjà affichée pour ${detail}`;
+    case "copy":
+      return `Doublon (même poste publié par une autre agence ou un autre site) : ${detail}`;
+    case "applied-copy":
+      return `Déjà postulé (même poste) : ${detail}`;
     default:
       return reason;
   }

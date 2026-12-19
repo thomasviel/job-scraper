@@ -52,7 +52,7 @@ INSERT INTO "public"."schema_migrations" ("version") VALUES ('fr_20261205_01_acc
     title: "Hidden job reasons, ads without text",
     description:
       "Why a job was hidden by the filters (admin page), the AI second opinion on suspicious ones, and a flag for jobs saved without the ad text (indicative score).",
-    sql: `-- 1. Why the filters hid a job (src/lib/fr/jobFilters.ts), shown on /admin/ecartees.
+    sql: `-- 1. Why the filters hid a job (src/lib/fr/jobFilters.ts), shown on /ecartees.
 ALTER TABLE "public"."jobs" ADD COLUMN IF NOT EXISTS "fr_hidden_reason" text;
 ALTER TABLE "public"."jobs" ADD COLUMN IF NOT EXISTS "fr_hidden_at" timestamp with time zone;
 -- A hidden job whose title still matches what the person looks for, and the AI's opinion on it.

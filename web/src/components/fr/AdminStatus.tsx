@@ -126,7 +126,7 @@ export default async function AdminStatus() {
         </div>
         <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-slate-600">
           <span className={failedLogins >= 10 ? "font-semibold text-amber-800" : ""}>Connexions refusées (24 h) : {failedLogins}</span>
-          <Link href="/admin/ecartees" className={`underline ${relevant > 0 ? "font-semibold text-amber-800" : ""}`}>
+          <Link href="/ecartees" className={`underline ${relevant > 0 ? "font-semibold text-amber-800" : ""}`}>
             {relevant > 0
               ? `⚠ ${relevant} offre${relevant > 1 ? "s" : ""} masquée${relevant > 1 ? "s" : ""} par les filtres mais jugée${relevant > 1 ? "s" : ""} pertinente${relevant > 1 ? "s" : ""} par l'IA : à vérifier`
               : "Offres masquées par les filtres : aucune à vérifier"}

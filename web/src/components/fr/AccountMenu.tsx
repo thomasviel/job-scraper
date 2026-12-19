@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { EyeOff, LogOut, ScrollText } from "lucide-react";
 
-/** Fork addition: "Journal" (admin only) and "Se déconnecter" links of the nav bar (src/lib/fr/auth.ts). */
+/** Fork addition: "Journal" (admin only), "Écartées" (everyone) and "Se déconnecter" links of the nav bar (src/lib/fr/auth.ts). */
 export function useFrRole(): "admin" | "user" | null {
   const [role, setRole] = useState<"admin" | "user" | null>(null);
   useEffect(() => {
@@ -34,8 +34,8 @@ export default function AccountMenu({ mobile = false, onNavigate }: { mobile?: b
           <span>Journal</span>
         </Link>
       )}
-      {role === "admin" && (
-        <Link href="/admin/ecartees" className={item} onClick={onNavigate} title="Offres écartées par les filtres">
+      {(
+        <Link href="/ecartees" className={item} onClick={onNavigate} title="Offres écartées par les filtres">
           <EyeOff size={18} className={icon} />
           <span>Écartées</span>
         </Link>

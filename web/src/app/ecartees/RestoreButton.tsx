@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-/** Fork addition: "Remettre dans sa liste" on /admin/ecartees. */
+/** Fork addition: "Remettre dans sa liste" on /ecartees. */
 export default function RestoreButton({ jobId }: { jobId: string }) {
   const [state, setState] = useState<"idle" | "busy" | "done" | "error">("idle");
   if (state === "done") return <span className="text-xs font-semibold text-emerald-700">Remise dans la liste</span>;

@@ -9,6 +9,8 @@ import {
 } from "@/lib/supabase/queries";
 import { Job, StatusHistoryEntry } from "@/types";
 import { parseStatusHistory } from "@/lib/applied-status";
+import { hideCopiesOfAppliedJob } from "@/lib/fr/dedup";
+import { createSupabaseServerClient } from "@/utils/supabase/server";
 
 // Handler for PATCH requests to update a job
 export async function PATCH(
@@ -83,6 +85,12 @@ export async function PATCH(
       } catch (snapshotErr) {
         console.warn("Notice: Failed to snapshot theme_config on apply:", snapshotErr);
       }
+    }
+
+    // Fork: once applied, the copies of the same job posted by other agencies or sites are hidden
+    if (updates.status === "applied") {
+      const hiddenCopies = await hideCopiesOfAppliedJob(await createSupabaseServerClient(), job_id);
+      if (hiddenCopies.length > 0) console.log(`[Doublons] ${job_id} : copie(s) masquée(s) ${hiddenCopies.join(", ")}`);
     }
 
     // Invalidate dashboard stats cache so UI counters refresh immediately

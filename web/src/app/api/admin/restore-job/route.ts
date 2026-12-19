@@ -1,13 +1,11 @@
 import { NextResponse } from "next/server";
 import { createSupabaseStaticClient } from "@/utils/supabase/server";
-import { isAdminRequest } from "@/lib/fr/adminSession";
 import { RESTORED } from "@/lib/fr/hiddenJobs";
 
 export const dynamic = "force-dynamic";
 
-/** Fork addition: puts a job hidden by the filters back in the person's list (admin only). */
+/** Fork addition: puts a job hidden by the filters back in the list (any signed-in user: the login gate guards /api). */
 export async function POST(request: Request) {
-  if (!(await isAdminRequest())) return NextResponse.json({ error: "Réservé à l'admin." }, { status: 403 });
   const body = await request.json().catch(() => null);
   const jobId = typeof body?.job_id === "string" ? body.job_id : "";
   if (!jobId) return NextResponse.json({ error: "job_id manquant." }, { status: 400 });

@@ -251,3 +251,176 @@ export async function hideMultiTownCopies(supabase: SupabaseClient, newIds: stri
     return 0;
   }
 }
+
+/* ------------------------------------------------------------------------------------------------
+ * Same job posted by several temp agencies or sites under different names ("Assistant ADV" by Actual,
+ * "ASSISTANT (F/H)" on France Travail): the employer names differ, so the checks above miss them.
+ * Two visible jobs are treated as copies only on strong evidence, in the same town (both towns known):
+ *   - they share a distinctive passage of the ad (8+ words in a row found in no other job of the
+ *     last 60 days), and the employer names differ (one agency's boilerplate is not evidence);
+ *   - or they have the same specific title (3+ words) and one of them has no employer name (France
+ *     Travail partner copy).
+ * The more complete copy stays visible (full ad text first, then the oldest); the other is hidden
+ * with "copy: <title> (<employer>)". A new copy of a job the person applied to is hidden with
+ * "applied-copy: …". Weaker likenesses (same title by two agencies, no ad text) are not hidden: the
+ * /verifier-pertinence skill lists them.
+ * ---------------------------------------------------------------------------------------------- */
+
+const SHINGLE = 6; // words per passage
+const MIN_SHARED = 3; // 3 overlapping 6-word passages = 8 words in a row
+const MAX_DF = 4; // a passage found in more jobs than this is boilerplate
+const APPLIED = new Set(["applied", "interviewing", "offer", "rejected"]);
+
+interface CopyRow {
+  job_id: string;
+  provider: string | null;
+  company: string | null;
+  job_title: string | null;
+  location: string | null;
+  description: string | null;
+  status: string | null;
+  application_date: string | null;
+  is_interested: boolean | null;
+  is_active: boolean | null;
+  job_state: string | null;
+  scraped_at: string | null;
+}
+
+function adShingles(description: string | null): Set<string> {
+  const text = (description || "").replace(/Offre reçue par une alerte e-mail[\s\S]*$/i, " ");
+  const w = words(text);
+  const out = new Set<string>();
+  for (let i = 0; i + SHINGLE <= w.length; i++) out.add(w.slice(i, i + SHINGLE).join(" "));
+  return out;
+}
+
+/** Same town, both towns known. */
+function sameKnownPlace(a: string | null, b: string | null): boolean {
+  const wa = placeWords(a);
+  const wb = new Set(placeWords(b));
+  return wa.length > 0 && wb.size > 0 && wa.some((w) => wb.has(w));
+}
+
+export class CopyFinder {
+  private shingles = new Map<string, Set<string>>();
+  private df = new Map<string, number>();
+
+  constructor(rows: CopyRow[]) {
+    for (const row of rows) {
+      const s = adShingles(row.description);
+      this.shingles.set(row.job_id, s);
+      for (const sh of s) this.df.set(sh, (this.df.get(sh) || 0) + 1);
+    }
+  }
+
+  /** Why `a` and `b` are the same job, or null. */
+  evidence(a: CopyRow, b: CopyRow): string | null {
+    if (a.job_id === b.job_id || !sameKnownPlace(a.location, b.location)) return null;
+    const ta = normalizeJobTitle(a.job_title || "");
+    const tb = normalizeJobTitle(b.job_title || "");
+    // A generic title ("Assistant administratif") is not enough: at least 3 words.
+    if (ta && ta === tb && ta.split(" ").length >= 3 && (isAnonymousCompany(a.company) || isAnonymousCompany(b.company)))
+      return "same title, no employer";
+    const ra = isAnonymousCompany(a.company) ? "" : companyRoot(a.company!);
+    const rb = isAnonymousCompany(b.company) ? "" : companyRoot(b.company!);
+    if (ra && ra === rb) return null; // same employer: handled by the checks above
+    const sa = this.shingles.get(a.job_id);
+    const sb = this.shingles.get(b.job_id);
+    if (!sa || !sb) return null;
+    let shared = 0;
+    for (const sh of sa) if (sb.has(sh) && (this.df.get(sh) || 0) <= MAX_DF && ++shared >= MIN_SHARED) return "same ad text";
+    return null;
+  }
+}
+
+const COPY_COLUMNS =
+  "job_id, provider, company, job_title, location, description, status, application_date, is_interested, is_active, job_state, scraped_at";
+
+async function loadCopyCandidates(supabase: SupabaseClient): Promise<CopyRow[]> {
+  const since = new Date(Date.now() - 60 * 86_400_000).toISOString();
+  const { data, error } = await supabase
+    .from("jobs")
+    .select(COPY_COLUMNS)
+    .gte("scraped_at", since)
+    .order("scraped_at", { ascending: true })
+    .limit(4000);
+  if (error) throw new Error(error.message);
+  return (data || []).map((r: any) => ({ ...r, job_id: String(r.job_id) }));
+}
+
+const isVisible = (r: CopyRow) =>
+  r.is_interested !== false && r.is_active !== false && r.job_state === "new" && !r.application_date && !APPLIED.has(r.status || "");
+const isApplied = (r: CopyRow) => Boolean(r.application_date) || APPLIED.has(r.status || "");
+const label = (r: CopyRow) => `${(r.job_title || "?").replace(/\s*\(?[hf]\s*\/\s*[hf]\)?\s*/gi, " ").trim()} (${r.company || r.provider || "?"})`;
+
+/**
+ * After the filters, on newly saved jobs: hides the copies of a job already visible or applied to.
+ * Never throws.
+ */
+export async function hideCrossAgencyCopies(supabase: SupabaseClient, newIds: string[]): Promise<number> {
+  if (newIds.length === 0) return 0;
+  try {
+    const rows = await loadCopyCandidates(supabase);
+    const finder = new CopyFinder(rows);
+    const fresh = new Set(newIds);
+    const hidden = new Set<string>();
+    const hits: { id: string; reason: string; title: string | null }[] = [];
+    const hide = (r: CopyRow, reason: string) => {
+      hidden.add(r.job_id);
+      hits.push({ id: r.job_id, reason, title: r.job_title });
+    };
+    // Existing jobs first, then the new ones: a new job is compared with everything before it.
+    const ordered = [...rows.filter((r) => !fresh.has(r.job_id)), ...rows.filter((r) => fresh.has(r.job_id))];
+    for (const job of ordered) {
+      if (!fresh.has(job.job_id) || job.is_interested !== null || !isVisible(job)) continue;
+      for (const other of ordered) {
+        if (other.job_id === job.job_id) break; // only jobs before this one
+        if (hidden.has(other.job_id) || !(isVisible(other) || isApplied(other))) continue;
+        const why = finder.evidence(job, other);
+        if (!why) continue;
+        if (isApplied(other)) {
+          hide(job, `applied-copy: ${label(other)}`);
+        } else if (other.is_interested === null && hasFullText(job.description) && !hasFullText(other.description)) {
+          hide(other, `copy: ${label(job)}`); // the new copy has the full ad: it is the one kept
+        } else {
+          hide(job, `copy: ${label(other)}`);
+        }
+        console.log(`[Doublons] ${why} : "${job.job_title}" (${job.job_id}) = "${other.job_title}" (${other.job_id}).`);
+        break;
+      }
+    }
+    if (hits.length === 0) return 0;
+    await hideWithReasons(supabase, hits);
+    console.log(`✓ ${hits.length} copie(s) d'une offre publiée par plusieurs agences ou sites masquée(s).`);
+    return hits.length;
+  } catch (err: any) {
+    console.warn(`[Doublons] Copies entre agences non vérifiées : ${err?.message || err}`);
+    return 0;
+  }
+}
+
+/**
+ * When the person marks a job as applied: hides the visible copies of that job, with
+ * "applied-copy: <title> (<employer>)". Returns the hidden ids. Never throws.
+ */
+export async function hideCopiesOfAppliedJob(supabase: SupabaseClient, jobId: string): Promise<string[]> {
+  try {
+    const rows = await loadCopyCandidates(supabase);
+    let applied = rows.find((r) => r.job_id === jobId);
+    if (!applied) {
+      const { data } = await supabase.from("jobs").select(COPY_COLUMNS).eq("job_id", jobId).maybeSingle();
+      if (!data) return [];
+      applied = { ...(data as any), job_id: String((data as any).job_id) } as CopyRow;
+      rows.push(applied);
+    }
+    const finder = new CopyFinder(rows);
+    const hits = rows
+      .filter((r) => r.is_interested === null && isVisible(r) && finder.evidence(applied!, r))
+      .map((r) => ({ id: r.job_id, reason: `applied-copy: ${label(applied!)}`, title: r.job_title }));
+    if (hits.length > 0) await hideWithReasons(supabase, hits);
+    return hits.map((h) => h.id);
+  } catch (err: any) {
+    console.warn(`[Doublons] Copies de l'offre ${jobId} non vérifiées : ${err?.message || err}`);
+    return [];
+  }
+}
