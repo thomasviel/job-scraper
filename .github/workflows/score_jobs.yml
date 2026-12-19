@@ -8,6 +8,10 @@ on:
         description: "Une seule personne (vide = toutes celles de la variable PEOPLE)"
         type: string
         default: ""
+      rescore:
+        description: "Renoter toutes les offres visibles (après un changement de CV)"
+        type: boolean
+        default: false
   # Fork: also score right after each collection, for every person (no schedule of its own: the hourly
   # e-mail alerts run is followed by a scoring run, which catches up on what is left).
   workflow_run:
@@ -59,7 +63,8 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: npm run score
+        # Fork: rescore input = every visible job is scored again against the current CV
+        run: npm run score -- ${{ inputs.rescore && '--rescore --limit=60' || '' }}
 
       # Fork: AI second opinion on jobs the filters hid while their title matches the person's searches.
       - name: Review suspicious hidden jobs
