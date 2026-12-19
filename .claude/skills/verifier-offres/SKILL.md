@@ -44,7 +44,7 @@ recherche publiques**, sans compte, à faible volume, comme une personne qui con
      (`/rechercheoffre/sitemap/croisements-metiers-departements.xml`), autorisées :
      Céline : `https://candidat.francetravail.fr/offres/emploi/secretaire/maine-et-loire/s12m19d49`,
      `…/comptable/maine-et-loire/s12m1d49`, et les mêmes pour `mayenne/…d53` et
-     `loire-atlantique/…d44` ; Annest : `…/developpeur-web/haute-garonne/s28m7d31` et `s29m2d31`.
+     `loire-atlantique/…d44` ; Annest : `…/developpeur-web/haute-garonne/s28m7d31` (`s29m2d31` n'existe plus, 404).
      Ne garder ensuite que les villes dans le rayon. Les offres France Travail arrivent aussi par
      l'alerte e-mail de Céline (lue par la collecte, source « France Travail »).
    - Meteojob : `https://www.meteojob.com/jobs?what=<intitulé>&where=<ville>`.
@@ -80,3 +80,8 @@ recherche publiques**, sans compte, à faible volume, comme une personne qui con
 
 7. Noter la date et le taux de couverture dans `memory/progress_latest.md` (une ligne), pour suivre
    l'évolution d'une semaine à l'autre.
+
+8. **Enchaîner sur la pertinence** : une fois ce rapport fait, lancer le skill `verifier-pertinence`
+   (même personne si un argument a été donné) et présenter un seul rapport en deux parties
+   (« Offres manquantes » puis « Offres affichées ») avec **une seule liste de corrections** à valider.
+   Rien n'est corrigé sans accord, comme dans chacun des deux skills.
