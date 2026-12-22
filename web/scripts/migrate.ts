@@ -29,7 +29,15 @@ async function main() {
   }
 
   const supabase = createSupabaseStaticClient();
-  const result = await runPendingMigrations(supabase, true);
+  // Fork: a database briefly unreachable (Cloudflare 522/5xx, network) is retried twice, 1 then 2
+  // minutes later, instead of failing the whole workflow at once.
+  let result = await runPendingMigrations(supabase, true);
+  for (const waitMin of [1, 2]) {
+    if (result.ok) break;
+    console.warn(`[WARN] Migration check failed, new try in ${waitMin} min: ${shortReason(result.reason)}`);
+    await new Promise((r) => setTimeout(r, waitMin * 60_000));
+    result = await runPendingMigrations(supabase, true);
+  }
 
   if (result.appliedCount > 0) {
     console.log(`[OK] Applied ${result.appliedCount} migration(s).`);
@@ -41,8 +49,17 @@ async function main() {
   }
 
   console.error(`[ERROR] ${result.remaining} migration(s) still pending.`);
-  if (result.reason) console.error(`        ${result.reason}`);
+  if (result.reason) console.error(`        ${shortReason(result.reason)}`);
   process.exit(1);
+}
+
+/** An error page from the database host is a whole HTML page: keep its title and error code only. */
+function shortReason(reason?: string | null): string {
+  if (!reason) return "";
+  if (!/<html|<!DOCTYPE/i.test(reason)) return reason;
+  const code = reason.match(/Error code (\d+)/i)?.[1];
+  const title = reason.match(/<title>([^<]*)<\/title>/i)?.[1]?.trim();
+  return `database host error page${code ? ` (code ${code})` : ""}${title ? `: ${title}` : ""}`;
 }
 
 main().catch((error) => {
