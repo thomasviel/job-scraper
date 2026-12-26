@@ -447,7 +447,7 @@ export function FrenchSourcesSettings() {
           </label>
           <div className="grid sm:grid-cols-3 gap-4">
             <div className="sm:col-span-2">
-              <label className={labelClass}>Commune de référence</label>
+              <label className={labelClass}>Commune de référence (plusieurs : « Laval / Rennes »)</label>
               <input
                 type="text"
                 value={filters.center_town}

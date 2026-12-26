@@ -238,10 +238,14 @@ export async function buildJobFilter(settings: JobFilterSettings) {
       return { label: word.trim(), word: normalize(word), except: except.split("/").map(normalize).filter((e) => e.trim()) };
     })
     .filter((w) => w.word.trim());
-  let center: Place | null = null;
+  // Several zones: "Laval / Rennes" keeps a job within max_km of either town.
+  const centers: Place[] = [];
   if (settings.distance_enabled && settings.center_town) {
-    center = await locateTown(settings.center_town);
-    if (!center) console.warn(`[Filters] Town "${settings.center_town}" not found: the distance filter is skipped.`);
+    for (const town of settings.center_town.split(/\s*[\/;]\s*/).filter(Boolean)) {
+      const found = await locateTown(town);
+      if (found) centers.push(found);
+      else console.warn(`[Filters] Town "${town}" not found: it is left out of the distance filter.`);
+    }
   }
 
   return async (job: FilterableJob): Promise<string | null> => {
@@ -254,14 +258,25 @@ export async function buildJobFilter(settings: JobFilterSettings) {
 
     if (settings.exclude_no_remote && remoteStatus(job) === "none") return "remote: the ad rules remote work out";
 
-    if (!center) return null;
+    if (!centers.length) return null;
     if (settings.keep_remote && isFullyRemote(job)) return null;
+    // Kept when one zone keeps it; otherwise the reason given for the nearest zone.
+    let reason: string | null = null;
+    for (const center of centers) {
+      const verdict = await byDistance(job, center);
+      if (verdict === null) return null;
+      if (reason === null || kmOf(verdict) < kmOf(reason)) reason = verdict;
+    }
+    return reason;
+  };
+
+  async function byDistance(job: FilterableJob, center: Place): Promise<string | null> {
     // A region ("Île-de-France, France", LinkedIn): kept when part of it is within range. Returns
     // undefined when the text is not a region.
     const byRegion = async (location: string): Promise<string | null | undefined> => {
       const region = await regionDepartments(location);
       if (!region) return undefined;
-      const nearest = await Promise.all(region.codes.map((c) => nearestInDepartment(c, center!)));
+      const nearest = await Promise.all(region.codes.map((c) => nearestInDepartment(c, center)));
       const known = nearest.filter((n): n is number => n !== null);
       if (known.length === region.codes.length && Math.min(...known) > settings.max_km) {
         return `distance: ${region.name} (région), ${Math.round(Math.min(...known))} km`;
@@ -295,7 +310,13 @@ export async function buildJobFilter(settings: JobFilterSettings) {
     }
     const km = distanceKm(center, place);
     return km > settings.max_km ? `distance: ${place.name}, ${Math.round(km)} km` : null;
-  };
+  }
+}
+
+/** The distance in a reason ("distance: Rennes, 87 km"), for choosing the nearest zone; Infinity if none. */
+function kmOf(reason: string): number {
+  const m = reason.match(/(\d+) km\)?$/);
+  return m ? Number(m[1]) : Infinity;
 }
 
 /** Marks the given jobs that fail the filters as not interested. Never throws. Returns how many. */
