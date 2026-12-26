@@ -21,7 +21,7 @@ recherche publiques**, sans compte, à faible volume, comme une personne qui con
   candidature, ne cliquer sur aucun bouton « Postuler ».
 - Au plus 2 pages de résultats par recherche ; on ouvre une annonce seulement pour lever un doute
   (ville, entreprise).
-- Bases en lecture seule via les MCP `supabase-annest` et `supabase-celine`. Ne lire de
+- Bases en lecture seule via les MCP `supabase-annest`, `supabase-celine` et `supabase-lila`. Ne lire de
   `fr_source_settings.config` que la partie `filters` (le reste contient des clés d'API : ne jamais
   le sélectionner ni l'afficher).
 
@@ -35,7 +35,8 @@ recherche publiques**, sans compte, à faible volume, comme une personne qui con
    On en tire : les intitulés recherchés, la ville centre (`center_town`), le rayon (`max_km`), et les
    mots exclus (`excluded_title_words`). Repères : Annest = développeuse Java/back-end, Toulouse, sans
    ESN (liste `entreprises_exclues`) ; Céline = secrétaire
-   comptable / assistante administrative, Segré-en-Anjou Bleu, 25 km.
+   comptable / assistante administrative, Segré-en-Anjou Bleu, 25 km ; Lila = stage créatif (concept art,
+   illustration, graphisme, animation, édition) de mai à mi-septembre 2027, Rennes / Laval 40 km ou télétravail.
 
 2. **Recherches publiques** (Claude in Chrome, nouvel onglet, refermé à la fin) : 2 ou 3 intitulés
    principaux par personne, triés par date, offres des 7 derniers jours si le site le permet.

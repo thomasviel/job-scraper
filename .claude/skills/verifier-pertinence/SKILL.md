@@ -11,7 +11,7 @@ seulement l'offre.
 
 ## Règles
 
-- Bases en lecture seule via les MCP `supabase-annest` et `supabase-celine`. De
+- Bases en lecture seule via les MCP `supabase-annest`, `supabase-celine` et `supabase-lila`. De
   `fr_source_settings.config`, ne lire **que** `filters` et `companies` (le reste contient des clés
   d'API : ne jamais sélectionner tout `config`, ne jamais l'afficher).
 - **Rien n'est modifié sans un « oui » de l'utilisateur** : ni masquage d'offre, ni réglage, ni
@@ -33,7 +33,12 @@ seulement l'offre.
    ```
    Repères : **Annest** = développeuse Java / back-end (CDI), Toulouse, pas d'ESN ni de cabinet de
    placement ; **Céline** = secrétaire comptable / assistante administrative ou comptable,
-   Segré-en-Anjou Bleu, 25 km, pas d'accueil du public, pas de formation payante.
+   Segré-en-Anjou Bleu, 25 km, pas d'accueil du public, pas de formation payante ;
+   **Lila** = **stage** (pas d'emploi, pas d'alternance) en concept art, illustration, graphisme,
+   animation 2D/3D, BD, édition / librairie, character / props / environment design ; début à partir
+   de début mai 2027, fin au plus tard mi-septembre (4 à 8 semaines souhaités, jusqu'à ~4 mois
+   possible) ; autour de Rennes ou de Laval (40 km), télétravail accepté ; étudiante 2e année
+   concept art (école Pivaut). Un stage qui commence avant mai ou dure 6 mois est hors sujet.
 
 3. **Nouvelles offres visibles** depuis la fenêtre :
    ```sql
