@@ -135,7 +135,11 @@ export default function ResumeStudioClient({
 
   // Content state (Base Resume)
   const initialHydratedResume = hydrateResumeSectionFields(
-    initialBaseResume?.name ? initialBaseResume : SAMPLE_RESUME_DATA,
+    // Fork: a resume imported without a name (personal details left out on purpose) is still the
+    // real one; the sample is only for an empty resume.
+    initialBaseResume?.name || initialBaseResume?.summary || initialBaseResume?.experience?.length || initialBaseResume?.education?.length
+      ? initialBaseResume
+      : SAMPLE_RESUME_DATA,
     initialThemeConfig
   );
   const [formData, setFormData] = useState<Resume>(initialHydratedResume);
