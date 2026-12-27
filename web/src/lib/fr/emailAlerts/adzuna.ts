@@ -97,7 +97,9 @@ export function parseAdzunaEmail(html: string): AdzunaEmailJob[] {
     if (parts.length > 1 && /^\s*(?:\d{2,3}|2[AB])\s*$/i.test(parts[parts.length - 1])) {
       rawLocation = `${rawLocation} (${parts.pop()!.trim()})`;
     }
-    const company = parts.join(" - ").trim() || null;
+    // When Adzuna does not know the employer it writes the contract type in its place ("Stage - Rennes").
+    const companyText = parts.join(" - ").trim();
+    const company = companyText && !/^(stage|cdi|cdd|int[ée]rim|alternance|apprentissage|freelance|ind[ée]pendant)$/i.test(companyText) ? companyText : null;
     // "Le Lion-d'Angers, 49220, France, 49220" -> "Le Lion-d'Angers (49)"
     const postcode = rawLocation.match(/\b(\d{5})\b/)?.[1];
     const town = rawLocation.split(",")[0].trim();

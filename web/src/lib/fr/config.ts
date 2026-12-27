@@ -73,6 +73,11 @@ export interface LinkedInRemoteSettings {
 export interface JobFilterSettings {
   /** Jobs whose title contains one of these (whole words, case/accent-insensitive) are hidden. */
   excluded_title_words: string[];
+  /**
+   * Fork: when not empty, a job is hidden unless its title holds one of these. Each entry matches the
+   * start of a word ("graphis" matches "graphiste", "graphisme"), case/accent-insensitive.
+   */
+  required_title_words: string[];
   /** Hide jobs farther than max_km from center_town. */
   distance_enabled: boolean;
   /** French town the distance is measured from, e.g. "Segré-en-Anjou Bleu". */
@@ -174,6 +179,7 @@ export const DEFAULT_FR_SOURCE_SETTINGS: FrSourceSettings = {
   },
   filters: {
     excluded_title_words: [],
+    required_title_words: [],
     distance_enabled: false,
     center_town: "",
     max_km: 25,
@@ -236,6 +242,7 @@ function normalizeFilterSettings(raw: unknown): JobFilterSettings {
   const f = (raw ?? {}) as Partial<JobFilterSettings>;
   return {
     excluded_title_words: cleanList(f.excluded_title_words, 100),
+    required_title_words: cleanList(f.required_title_words, 100),
     distance_enabled: Boolean(f.distance_enabled),
     center_town: typeof f.center_town === "string" ? f.center_town.trim() : "",
     max_km: clampNumber(f.max_km, 1, 500, d.max_km),

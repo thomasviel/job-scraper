@@ -238,6 +238,8 @@ export async function buildJobFilter(settings: JobFilterSettings) {
       return { label: word.trim(), word: normalize(word), except: except.split("/").map(normalize).filter((e) => e.trim()) };
     })
     .filter((w) => w.word.trim());
+  // Required words match the start of a word: " graphis" is in " stage graphiste ".
+  const required = (settings.required_title_words ?? []).map((w) => normalize(w).trimEnd()).filter((w) => w.trim());
   // Several zones: "Laval / Rennes" keeps a job within max_km of either town.
   const centers: Place[] = [];
   if (settings.distance_enabled && settings.center_town) {
@@ -255,6 +257,7 @@ export async function buildJobFilter(settings: JobFilterSettings) {
       (w) => title.includes(w.word) && !w.except.some((e) => title.includes(e) || plainTitle.includes(e))
     );
     if (byWord) return `title: ${byWord.label}`;
+    if (required.length && !required.some((w) => title.includes(w))) return "title: none of the required words";
 
     if (settings.exclude_no_remote && remoteStatus(job) === "none") return "remote: the ad rules remote work out";
 
@@ -289,6 +292,16 @@ export async function buildJobFilter(settings: JobFilterSettings) {
       if (verdict !== undefined) return verdict;
     }
     let place = parsed ? await locateTown(parsed.town, parsed.department) : null;
+    // "Ille-et-Vilaine (35)" (Adzuna): only the department, not a town (the town search would return
+    // a commune named after it, such as Châteauneuf-d'Ille-et-Vilaine). A real town of that name
+    // ("Mayenne (53)") stays a town.
+    if (parsed && (!place || normalize(place.name) !== normalize(parsed.town))) {
+      const code = await departmentCode(parsed.town);
+      if (code) {
+        const nearest = await nearestInDepartment(code, center);
+        if (nearest !== null) return nearest <= settings.max_km ? null : `distance: ${parsed.town} (département), ${Math.round(nearest)} km`;
+      }
+    }
     // "Bierné, Château-Gontier" (Adzuna): the second part is a nearby town, not a department. When the
     // first town is unknown or far from it (a homonym elsewhere in France), the second one is used.
     if (parsed?.department && !(await departmentCode(parsed.department))) {
@@ -328,7 +341,7 @@ export async function hideFilteredJobs(
   if (jobs.length === 0) return 0;
   try {
     const settings = (await loadFrSourceSettings(supabase)).filters;
-    if (!settings.distance_enabled && !settings.exclude_no_remote && settings.excluded_title_words.length === 0) return 0;
+    if (!settings.distance_enabled && !settings.exclude_no_remote && settings.excluded_title_words.length === 0 && !settings.required_title_words?.length) return 0;
     const check = await buildJobFilter(settings);
     const hits: { id: string; label: string; reason: string; title: string | null }[] = [];
     for (const job of jobs) {
