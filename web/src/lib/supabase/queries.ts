@@ -27,6 +27,9 @@ async function handleResponse({
 
 // --- Query Functions ---
 
+/** Fork: companies to contact (spontaneous applications) have their own tab, out of the job lists. */
+const NOT_SPONTANEOUS = "provider.is.null,provider.neq.spontaneous";
+
 export async function getTopScoredJobs(
   page: number = 1, // Default to page 1
   pageSize: number = 10, // Default page size
@@ -73,6 +76,8 @@ export async function getTopScoredJobs(
 
   if (provider) {
     query = query.eq("provider", provider);
+  } else {
+    query = query.or(NOT_SPONTANEOUS);
   }
 
   if (isInterested === true) {
@@ -167,6 +172,8 @@ export async function getTopScoredJobsCount(
   // Add provider filter if specified
   if (provider) {
     query = query.eq("provider", provider);
+  } else {
+    query = query.or(NOT_SPONTANEOUS);
   }
 
   // Add interest filter if specified
@@ -229,6 +236,8 @@ export async function getNewJobs(
   // Add provider filter if specified
   if (provider) {
     query = query.eq("provider", provider);
+  } else {
+    query = query.or(NOT_SPONTANEOUS);
   }
 
   // Add interest filter if specified
@@ -288,6 +297,8 @@ export async function getAllActiveJobsCount(
   // Add provider filter if specified
   if (provider) {
     query = query.eq("provider", provider);
+  } else {
+    query = query.or(NOT_SPONTANEOUS);
   }
 
   // Add interest filter if specified (default excludes Not Interested to match getNewJobs & tab counts)
@@ -349,6 +360,8 @@ export async function getTailoredJobs(
   }
   if (provider) {
     query = query.eq("provider", provider);
+  } else {
+    query = query.or(NOT_SPONTANEOUS);
   }
 
   if (isInterested === true) {
@@ -403,6 +416,8 @@ export async function getTailoredJobsCount(
   }
   if (provider) {
     query = query.eq("provider", provider);
+  } else {
+    query = query.or(NOT_SPONTANEOUS);
   }
 
   if (isInterested === true) {
@@ -435,6 +450,8 @@ export interface JobsTabCounts {
   newCount: number;
   matchesCount: number;
   tailoredCount: number;
+  /** Fork: companies still to contact for a spontaneous application (own tab, shown when there are any). */
+  spontaneousCount?: number;
   /** Fork: end of the last successful search (e-mail alerts or scraper), shown above the list. */
   lastSearchAt?: string | null;
 }
@@ -452,7 +469,8 @@ export async function getJobsTabCounts(): Promise<JobsTabCounts> {
     .in("status", ACTIVE_UNAPPLIED_STATUSES)
     .eq("job_state", "new")
     .not("resume_score", "is", null)
-    .or("is_interested.is.null,is_interested.eq.true");
+    .or("is_interested.is.null,is_interested.eq.true")
+    .or(NOT_SPONTANEOUS);
 
   if (isDreamMode) {
     matchesQuery = matchesQuery.gte("dream_score", 60);
@@ -460,14 +478,15 @@ export async function getJobsTabCounts(): Promise<JobsTabCounts> {
     matchesQuery = matchesQuery.or("total_score.gte.50,and(total_score.is.null,resume_score.gte.50)");
   }
 
-  const [newRes, matchesRes, tailoredRes] = await Promise.all([
+  const [newRes, matchesRes, tailoredRes, spontaneousRes] = await Promise.all([
     supabase
       .from("jobs")
       .select("*", { count: "exact", head: true })
       .eq("is_active", true)
       .in("status", ACTIVE_UNAPPLIED_STATUSES)
       .eq("job_state", "new")
-      .or("is_interested.is.null,is_interested.eq.true"),
+      .or("is_interested.is.null,is_interested.eq.true")
+      .or(NOT_SPONTANEOUS),
     matchesQuery,
     supabase
       .from("jobs")
@@ -476,6 +495,14 @@ export async function getJobsTabCounts(): Promise<JobsTabCounts> {
       .in("status", ACTIVE_UNAPPLIED_STATUSES)
       .eq("job_state", "new")
       .not("customized_resume_id", "is", null)
+      .or("is_interested.is.null,is_interested.eq.true")
+      .or(NOT_SPONTANEOUS),
+    supabase
+      .from("jobs")
+      .select("*", { count: "exact", head: true })
+      .eq("provider", "spontaneous")
+      .eq("is_active", true)
+      .in("status", ACTIVE_UNAPPLIED_STATUSES)
       .or("is_interested.is.null,is_interested.eq.true"),
   ]);
 
@@ -483,8 +510,22 @@ export async function getJobsTabCounts(): Promise<JobsTabCounts> {
     newCount: newRes.count ?? 0,
     matchesCount: matchesRes.count ?? 0,
     tailoredCount: tailoredRes.count ?? 0,
+    spontaneousCount: spontaneousRes.count ?? 0,
     lastSearchAt: await getLastSearchAt().catch(() => null),
   };
+}
+
+/** Fork: companies for spontaneous applications, to contact first, then those already contacted. */
+export async function getSpontaneousCompanies(): Promise<Job[]> {
+  const supabase = await createSupabaseServerClient();
+  const response = await supabase
+    .from("jobs")
+    .select("*, customized_resumes(id, resume_link), cover_letters(id, updated_at)")
+    .eq("provider", "spontaneous")
+    .or("is_interested.is.null,is_interested.eq.true")
+    .order("company", { ascending: true })
+    .limit(500);
+  return handleResponse(response);
 }
 
 export async function getAppliedJobs(

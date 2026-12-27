@@ -338,6 +338,8 @@ export async function hideFilteredJobs(
   jobs: FilterableJob[],
   options: { dryRun?: boolean } = {}
 ): Promise<number> {
+  // Fork: companies to contact for a spontaneous application are chosen by hand, never filtered.
+  jobs = jobs.filter((j) => j.provider !== "spontaneous");
   if (jobs.length === 0) return 0;
   try {
     const settings = (await loadFrSourceSettings(supabase)).filters;

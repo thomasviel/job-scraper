@@ -4,14 +4,14 @@ import LastSearch from "@/components/fr/LastSearch";
 import Link from "next/link";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Clock, Star, FileCheck2, Plus } from "lucide-react";
+import { Clock, Star, FileCheck2, Plus, Send } from "lucide-react";
 import SearchComponent from "./SearchComponent";
 import FilterButton from "./FilterButton";
 import RefreshButton from "./RefreshButton";
 import { JobImportModal } from "./JobImportModal";
 import { JobsTabCounts } from "@/lib/supabase/queries";
 
-export type JobsTabKey = "new" | "top-matches" | "tailored";
+export type JobsTabKey = "new" | "top-matches" | "tailored" | "spontaneous";
 
 interface JobsNavigationHeaderProps {
   activeTab: JobsTabKey;
@@ -85,6 +85,21 @@ export default function JobsNavigationHeader({
       ),
       count: tabCounts?.tailoredCount,
     },
+    // Fork: companies for spontaneous applications; the tab only shows when there are some.
+    ...(tabCounts?.spontaneousCount || activeTab === "spontaneous"
+      ? [
+          {
+            key: "spontaneous" as const,
+            label: "Candidatures spontanées",
+            href: "/jobs/spontaneous",
+            activeBorder: "border-rose-500",
+            activeText: "text-rose-700",
+            activeBadge: "bg-rose-100 text-rose-800 border border-rose-200/80",
+            icon: (isActive: boolean) => <Send size={15} className={isActive ? "text-rose-600" : "text-zinc-400"} />,
+            count: tabCounts?.spontaneousCount,
+          },
+        ]
+      : []),
   ];
 
   return (

@@ -361,7 +361,8 @@ async function loadCopyCandidates(supabase: SupabaseClient): Promise<CopyRow[]> 
     .order("scraped_at", { ascending: true })
     .limit(4000);
   if (error) throw new Error(error.message);
-  return (data || []).map((r: any) => ({ ...r, job_id: String(r.job_id) }));
+  // Fork: companies to contact (spontaneous applications) are not job ads: never copies of each other.
+  return (data || []).filter((r: any) => r.provider !== "spontaneous").map((r: any) => ({ ...r, job_id: String(r.job_id) }));
 }
 
 const isVisible = (r: CopyRow) =>
@@ -429,6 +430,7 @@ export async function hideCopiesOfAppliedJob(supabase: SupabaseClient, jobId: st
       applied = { ...(data as any), job_id: String((data as any).job_id) } as CopyRow;
       rows.push(applied);
     }
+    if (applied.provider === "spontaneous") return [];
     const finder = new CopyFinder(rows);
     const hits = rows
       .filter((r) => r.is_interested === null && isVisible(r) && finder.evidence(applied!, r))
