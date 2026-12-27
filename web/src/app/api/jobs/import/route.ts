@@ -27,8 +27,13 @@ export async function POST(request: Request) {
     let provider = "imported";
     let extractedJobId = "";
 
+    // Fork: a spontaneous application (a company to contact, no published offer). The URL is the
+    // company's site: it is kept as the link but not read as a job ad.
+    const spontaneous = body.spontaneous === true;
+    if (spontaneous) provider = "spontaneous";
+
     // 1. If URL is provided, try provider-specific extractors or general web fetch
-    if (url && url.trim()) {
+    if (!spontaneous && url && url.trim()) {
       const cleanUrl = url.trim();
 
       // Case A: LinkedIn URL
@@ -225,7 +230,7 @@ export async function POST(request: Request) {
     }
 
     const supabase = await createSupabaseServerClient();
-    const jobId = extractedJobId || `imported_${crypto.randomBytes(6).toString("hex")}`;
+    const jobId = extractedJobId || `${spontaneous ? "spontaneous" : "imported"}_${crypto.randomBytes(6).toString("hex")}`;
 
     // Infer workplace type if not set
     if (!finalWorkplaceType) {

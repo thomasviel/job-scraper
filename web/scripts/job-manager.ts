@@ -110,6 +110,8 @@ async function checkMeteojob(id: string): Promise<boolean | null> {
 async function checkJob(job: JobToCheck): Promise<boolean | null> {
   const provider = job.provider || "linkedin";
   const id = job.job_id.replace(/^[a-z_]+_/, "");
+  // Fork: a company to contact for a spontaneous application, not a published offer: never expires.
+  if (provider === "spontaneous") return true;
   if (provider === "francetravail") return checkFranceTravail(id);
   if (provider === "meteojob") return checkMeteojob(id);
   if (provider === "linkedin" || provider === "careers_future" || ["greenhouse", "lever", "ashby"].includes(provider)) {

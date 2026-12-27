@@ -26,6 +26,7 @@ const PROVIDER_OPTIONS: FilterOption[] = [
   { value: "francetravail", label: "France Travail" },
   { value: "teamtailor", label: "Teamtailor" },
   { value: "imported", label: "Imported / Manual" },
+  { value: "spontaneous", label: "Candidature spontanée" },
 ];
 
 const WORKPLACE_OPTIONS: FilterOption[] = [
