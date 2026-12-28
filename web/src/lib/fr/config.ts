@@ -89,6 +89,8 @@ export interface JobFilterSettings {
   keep_unknown_location: boolean;
   /** Hide jobs whose ad rules remote work out ("100 % présentiel", "pas de télétravail"). Jobs that do not say are kept. */
   exclude_no_remote: boolean;
+  /** Department codes always hidden, whatever the distance ("44"). */
+  excluded_departments?: string[];
 }
 
 /** Suggested title words for someone looking for a job, not a training contract. */
@@ -249,6 +251,9 @@ function normalizeFilterSettings(raw: unknown): JobFilterSettings {
     keep_remote: f.keep_remote === undefined ? d.keep_remote : Boolean(f.keep_remote),
     keep_unknown_location: f.keep_unknown_location === undefined ? d.keep_unknown_location : Boolean(f.keep_unknown_location),
     exclude_no_remote: Boolean(f.exclude_no_remote),
+    excluded_departments: cleanList(f.excluded_departments, 20)
+      .map((c) => c.trim().toUpperCase())
+      .filter((c) => /^(\d{2,3}|2A|2B)$/.test(c)),
   };
 }
 

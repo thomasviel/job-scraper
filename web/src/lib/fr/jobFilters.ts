@@ -263,6 +263,10 @@ export async function buildJobFilter(settings: JobFilterSettings) {
 
     if (!centers.length) return null;
     if (settings.keep_remote && isFullyRemote(job)) return null;
+    const excludedDep = departmentOfLocation(job.location || "");
+    if (excludedDep && (settings.excluded_departments ?? []).includes(excludedDep)) {
+      return `distance: département ${excludedDep} exclu`;
+    }
     // Kept when one zone keeps it; otherwise the reason given for the nearest zone.
     let reason: string | null = null;
     for (const center of centers) {
@@ -298,6 +302,12 @@ export async function buildJobFilter(settings: JobFilterSettings) {
     if (parsed && (!place || normalize(place.name) !== normalize(parsed.town))) {
       const code = await departmentCode(parsed.town);
       if (code) {
+        // The ad often names the town ("installée à Mûrs-Érigné", "situé à Angers"): use it.
+        const inAd = await townFromDescription(job.description, code);
+        if (inAd) {
+          const km = distanceKm(center, inAd);
+          return km > settings.max_km ? `distance: ${inAd.name} (d'après l'annonce), ${Math.round(km)} km` : null;
+        }
         const nearest = await nearestInDepartment(code, center);
         if (nearest !== null) return nearest <= settings.max_km ? null : `distance: ${parsed.town} (département), ${Math.round(nearest)} km`;
       }
@@ -317,6 +327,11 @@ export async function buildJobFilter(settings: JobFilterSettings) {
       return settings.keep_unknown_location ? null : `distance: location "${job.location ?? ""}" unknown`;
     }
     if (place.department) {
+      const inAd = await townFromDescription(job.description, place.department);
+      if (inAd) {
+        const km = distanceKm(center, inAd);
+        return km > settings.max_km ? `distance: ${inAd.name} (d'après l'annonce), ${Math.round(km)} km` : null;
+      }
       // Only the department is known: kept when part of it is within range.
       const nearest = await nearestInDepartment(place.department, center);
       if (nearest !== null && nearest <= settings.max_km) return null;
@@ -324,6 +339,47 @@ export async function buildJobFilter(settings: JobFilterSettings) {
     const km = distanceKm(center, place);
     return km > settings.max_km ? `distance: ${place.name}, ${Math.round(km)} km` : null;
   }
+}
+
+/** The department code a location names: "44 - Juigné-des-Moutiers", "Nantes (44)", "44000 Nantes". */
+function departmentOfLocation(location: string): string | null {
+  const m =
+    location.match(/^\s*(\d{2}|2A|2B)\s*-/i) ??
+    location.match(/\((\d{2}|2A|2B)\)/i) ??
+    location.match(/\b(\d{2})\d{3}\b/);
+  return m ? m[1].toUpperCase() : null;
+}
+
+const TOWN_IN_AD =
+  /(?:situ[ée]e?s?|bas[ée]e?s?|install[ée]e?s?|implant[ée]e?s?|localis[ée]e?s?|poste|si[èe]ge|agence|usine|site)\s+(?:sur la commune de |dans la ville de |sur |en |au |à |a )([A-ZÉÈÂÎÔ][\p{L}'’]+(?:[ -](?:sur|sous|en|le|la|les|lès|de|du|des|d'|l'|[A-ZÉÈÂÎÔ][\p{L}'’]+)){0,4})/gu;
+const TOWN_LINE = /(?:lieu(?: de travail)?|localisation|ville)\s*:\s*([A-ZÉÈÂÎÔ][\p{L}'’]+(?:[ -][\p{L}'’]+){0,4})/giu;
+const TOWN_POSTCODE = /([A-ZÉÈÂÎÔ][\p{L}'’]+(?:[ -][\p{L}'’]+){0,3})\s*\((\d{5})\)|\b(\d{5})\s+([A-ZÉÈÂÎÔ][\p{L}'’]+(?:[ -][\p{L}'’]+){0,3})/gu;
+
+/**
+ * A town of the given department named in the ad text, or null. Used when the location is only a
+ * department ("49 - Maine-et-Loire"): the first candidate that is a real town of that department wins.
+ */
+async function townFromDescription(description: string | null | undefined, department: string): Promise<Place | null> {
+  const text = (description || "").slice(0, 3000);
+  if (!text) return null;
+  const candidates: string[] = [];
+  for (const m of text.matchAll(TOWN_POSTCODE)) {
+    const town = m[1] ?? m[4];
+    const code = m[2] ?? m[3];
+    if (town && code?.startsWith(department)) candidates.push(town);
+  }
+  for (const re of [TOWN_LINE, TOWN_IN_AD]) for (const m of text.matchAll(re)) candidates.push(m[1]);
+  for (const raw of candidates.slice(0, 8)) {
+    // "Angers et ses environs" -> try the full text, then shorter prefixes.
+    const parts = raw.trim().replace(/[’]/g, "'").split(/\s+/);
+    for (let n = parts.length; n >= 1; n--) {
+      const name = parts.slice(0, n).join(" ").replace(/[-,.]+$/, "");
+      if (name.length < 3 || /^(France|Maine|Loire|Pays|Anjou|CDI|CDD)$/i.test(name)) continue;
+      const place = await locateTown(name, department);
+      if (place && !place.department && normalize(place.name).startsWith(normalize(name).split(" ")[0])) return place;
+    }
+  }
+  return null;
 }
 
 /** The distance in a reason ("distance: Rennes, 87 km"), for choosing the nearest zone; Infinity if none. */

@@ -55,6 +55,7 @@ interface FilterSettings {
   keep_remote: boolean;
   keep_unknown_location: boolean;
   exclude_no_remote: boolean;
+  excluded_departments?: string[];
 }
 
 interface CompanySettings {
@@ -507,6 +508,21 @@ export function FrenchSourcesSettings() {
                 className="w-4 h-4 accent-indigo-600"
               />
               Garder les offres sans ville précise (seulement une région ou « France »)
+            </label>
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              Départements exclus, même dans le rayon (numéros séparés par des virgules, ex. 44) :
+              <input
+                type="text"
+                value={(filters.excluded_departments ?? []).join(", ")}
+                disabled={!filters.distance_enabled}
+                onChange={(e) =>
+                  setFilters({
+                    ...filters,
+                    excluded_departments: e.target.value.split(/[,;\s]+/).map((c) => c.trim()).filter(Boolean),
+                  })
+                }
+                className="w-32 rounded border border-slate-300 px-2 py-1 text-sm"
+              />
             </label>
             <label className="flex items-center gap-2 text-sm text-slate-700">
               <input
