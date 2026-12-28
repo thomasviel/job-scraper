@@ -101,8 +101,14 @@ export interface DailyBoostSettings {
   enabled: boolean;
 }
 
+export interface AdeccoSettings {
+  /** RSS feed URLs of Adecco searches (the "RSS" button of an adecco.com search). */
+  feeds: string[];
+}
+
 export interface FrSourceSettings {
   daily_boost: DailyBoostSettings;
+  adecco: AdeccoSettings;
   adzuna: AdzunaSettings;
   filters: JobFilterSettings;
   remote: RemoteLocationSettings;
@@ -144,6 +150,7 @@ export const DEFAULT_REMOTE_ALLOWED_LOCATIONS: string[] = [
 ];
 
 export const DEFAULT_FR_SOURCE_SETTINGS: FrSourceSettings = {
+  adecco: { feeds: [] },
   daily_boost: { enabled: false },
   adzuna: {
     enabled: false,
@@ -236,6 +243,11 @@ export function normalizeFrSourceSettings(raw: unknown): FrSourceSettings {
     linkedin_remote: normalizeLinkedInRemoteSettings((raw as any)?.linkedin_remote),
     filters: normalizeFilterSettings((raw as any)?.filters),
     daily_boost: { enabled: Boolean((raw as any)?.daily_boost?.enabled) },
+    adecco: {
+      feeds: cleanList((raw as any)?.adecco?.feeds, 20).filter((u) =>
+        /^https:\/\/feeds\.adecco\.com\/api\/v1\/filterjobfeed\?/.test(u)
+      ),
+    },
   };
 }
 

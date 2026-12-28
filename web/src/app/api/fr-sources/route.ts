@@ -25,6 +25,7 @@ function toPublic(settings: FrSourceSettings) {
     linkedin_remote: settings.linkedin_remote,
     filters: settings.filters,
     daily_boost: settings.daily_boost,
+    adecco: settings.adecco,
   };
 }
 
@@ -64,6 +65,7 @@ export async function POST(req: Request) {
       linkedin_remote: body?.linkedin_remote === undefined ? current.linkedin_remote : incoming.linkedin_remote,
       filters: body?.filters === undefined ? current.filters : incoming.filters,
       daily_boost: body?.daily_boost === undefined ? current.daily_boost : incoming.daily_boost,
+      adecco: body?.adecco === undefined ? current.adecco : incoming.adecco,
     });
     return NextResponse.json(toPublic(saved));
   } catch (err: any) {

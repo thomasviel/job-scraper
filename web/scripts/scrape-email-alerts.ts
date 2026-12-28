@@ -20,6 +20,7 @@ import { isMeteojobEmail, meteojobEmailJobsToScraped, parseMeteojobEmail } from 
 import { franceTravailEmailJobsToScraped, isFranceTravailEmail, parseFranceTravailEmail } from "../src/lib/fr/emailAlerts/francetravail";
 import { adzunaEmailJobsToScraped, adzunaTitleRejection, isAdzunaEmail, parseAdzunaEmail } from "../src/lib/fr/emailAlerts/adzuna";
 import { loadFrSourceSettings } from "../src/lib/fr/config";
+import { fetchAdeccoFeeds } from "../src/lib/fr/adeccoFeed";
 
 /**
  * Job alert e-mails (fork addition): HelloWork, Adzuna, Meteojob, Free-Work, Indeed and France Travail.
@@ -48,13 +49,23 @@ async function run(ctx?: { setMetrics: (m: Record<string, any>) => void; setSumm
   const cli = parseArgs();
   console.log("=================== Alertes e-mail (HelloWork, Adzuna, Meteojob, Free-Work, Indeed, France Travail) ===================");
 
+  // Adecco has no e-mail alert: its search RSS feeds are read here, mailbox or not.
+  const feedJobs: ScrapedJob[] = [];
+  if (cli.files.length === 0) {
+    try {
+      const feeds = (await loadFrSourceSettings(createSupabaseStaticClient())).adecco.feeds;
+      if (feeds.length) feedJobs.push(...(await fetchAdeccoFeeds(feeds)));
+    } catch (err: any) {
+      console.warn(`[Adecco] Flux non lus : ${err?.message || err}`);
+    }
+  }
+
   let emails: AlertEmail[];
   if (cli.files.length > 0) {
     emails = await readEmlFiles(cli.files);
   } else if (!mailboxConfigured()) {
-    console.log("ℹ️ Boîte e-mail non configurée (secrets EMAIL_IMAP_USER / EMAIL_IMAP_PASSWORD absents). Rien à faire.");
-    ctx?.setSummary("Mailbox not configured.");
-    return;
+    console.log("ℹ️ Boîte e-mail non configurée (secrets EMAIL_IMAP_USER / EMAIL_IMAP_PASSWORD absents).");
+    emails = [];
   } else {
     emails = await fetchAlertEmails(cli.days, (from) => isHelloWorkEmail(from) || isAdzunaEmail(from) || isMeteojobEmail(from) || isFreeWorkEmail(from) || isIndeedEmail(from) || isFranceTravailEmail(from));
   }
@@ -72,6 +83,20 @@ async function run(ctx?: { setMetrics: (m: Record<string, any>) => void; setSumm
 
   const jobs: ScrapedJob[] = [];
   const seen = new Set<string>();
+  if (feedJobs.length) {
+    const known = await (async () => {
+      try {
+        const { data } = await createSupabaseStaticClient().from("jobs").select("job_id").in("job_id", feedJobs.map((j) => j.job_id));
+        return new Set((data || []).map((d: any) => String(d.job_id)));
+      } catch {
+        return new Set<string>();
+      }
+    })();
+    const fresh = feedJobs.filter((j) => !known.has(j.job_id));
+    console.log(`[Adecco] ${feedJobs.length} offre(s) dans les flux, ${fresh.length} nouvelle(s).`);
+    jobs.push(...fresh);
+    fresh.forEach((j) => seen.add(j.job_id));
+  }
 
   // The run is hourly and reads several days of e-mails: jobs already saved are skipped before
   // their job page is read, so the same pages are not fetched again every hour.
