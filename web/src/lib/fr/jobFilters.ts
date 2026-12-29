@@ -240,6 +240,7 @@ export async function buildJobFilter(settings: JobFilterSettings) {
     .filter((w) => w.word.trim());
   // Required words match the start of a word: " graphis" is in " stage graphiste ".
   const required = (settings.required_title_words ?? []).map((w) => normalize(w).trimEnd()).filter((w) => w.trim());
+  const requiredText = (settings.required_text_words ?? []).map((w) => normalize(w).trimEnd()).filter((w) => w.trim());
   // Several zones: "Laval / Rennes" keeps a job within max_km of either town.
   const centers: Place[] = [];
   if (settings.distance_enabled && settings.center_town) {
@@ -258,6 +259,10 @@ export async function buildJobFilter(settings: JobFilterSettings) {
     );
     if (byWord) return `title: ${byWord.label}`;
     if (required.length && !required.some((w) => title.includes(w))) return "title: none of the required words";
+    if (requiredText.length) {
+      const text = `${title} ${normalize((job.description || "").slice(0, 6000))} `;
+      if (!requiredText.some((w) => text.includes(w))) return `ad: none of ${requiredText.map((w) => w.trim()).join(", ")}`;
+    }
 
     if (settings.exclude_no_remote && remoteStatus(job) === "none") return "remote: the ad rules remote work out";
 
@@ -399,7 +404,7 @@ export async function hideFilteredJobs(
   if (jobs.length === 0) return 0;
   try {
     const settings = (await loadFrSourceSettings(supabase)).filters;
-    if (!settings.distance_enabled && !settings.exclude_no_remote && settings.excluded_title_words.length === 0 && !settings.required_title_words?.length) return 0;
+    if (!settings.distance_enabled && !settings.exclude_no_remote && settings.excluded_title_words.length === 0 && !settings.required_title_words?.length && !settings.required_text_words?.length) return 0;
     const check = await buildJobFilter(settings);
     const hits: { id: string; label: string; reason: string; title: string | null }[] = [];
     for (const job of jobs) {

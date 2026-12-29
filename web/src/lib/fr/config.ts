@@ -78,6 +78,8 @@ export interface JobFilterSettings {
    * start of a word ("graphis" matches "graphiste", "graphisme"), case/accent-insensitive.
    */
   required_title_words: string[];
+  /** One of these words must be in the title or the ad text ("stage" for an internship search). */
+  required_text_words?: string[];
   /** Hide jobs farther than max_km from center_town. */
   distance_enabled: boolean;
   /** French town the distance is measured from, e.g. "Segré-en-Anjou Bleu". */
@@ -257,6 +259,7 @@ function normalizeFilterSettings(raw: unknown): JobFilterSettings {
   return {
     excluded_title_words: cleanList(f.excluded_title_words, 100),
     required_title_words: cleanList(f.required_title_words, 100),
+    required_text_words: cleanList(f.required_text_words, 50),
     distance_enabled: Boolean(f.distance_enabled),
     center_town: typeof f.center_town === "string" ? f.center_town.trim() : "",
     max_km: clampNumber(f.max_km, 1, 500, d.max_km),

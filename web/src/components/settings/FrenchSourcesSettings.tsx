@@ -49,6 +49,7 @@ interface LinkedInRemoteSettings {
 interface FilterSettings {
   excluded_title_words: string[];
   required_title_words?: string[];
+  required_text_words?: string[];
   distance_enabled: boolean;
   center_town: string;
   max_km: number;
@@ -101,6 +102,7 @@ export function FrenchSourcesSettings() {
   const [filters, setFilters] = useState<FilterSettings | null>(null);
   const [filterWordsText, setFilterWordsText] = useState("");
   const [requiredWordsText, setRequiredWordsText] = useState("");
+  const [requiredTextWordsText, setRequiredTextWordsText] = useState("");
   const [dailyBoost, setDailyBoost] = useState<{ enabled: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -121,6 +123,7 @@ export function FrenchSourcesSettings() {
       setFilters(f);
       setFilterWordsText(f.excluded_title_words.join(", "));
       setRequiredWordsText((f.required_title_words ?? []).join(", "));
+      setRequiredTextWordsText((f.required_text_words ?? []).join(", "));
     }
     if (t) {
       setAts(t);
@@ -179,7 +182,7 @@ export function FrenchSourcesSettings() {
           ...(ats ? { ats: { ...ats, allowed_places: toList(atsText) } } : {}),
           ...(liRemote ? { linkedin_remote: liRemote } : {}),
           ...(dailyBoost ? { daily_boost: dailyBoost } : {}),
-          ...(filters ? { filters: { ...filters, excluded_title_words: toList(filterWordsText), required_title_words: toList(requiredWordsText) } } : {}),
+          ...(filters ? { filters: { ...filters, excluded_title_words: toList(filterWordsText), required_title_words: toList(requiredWordsText), required_text_words: toList(requiredTextWordsText) } } : {}),
           ...(companies
             ? {
                 companies: {
@@ -431,6 +434,20 @@ export function FrenchSourcesSettings() {
             <p className={hintClass}>
               Laisser vide pour ne pas s'en servir. Sinon, une offre est écartée si son intitulé ne contient aucun de ces
               mots. Un mot vaut pour le début d'un mot : « graphis » compte pour « graphiste » et « graphisme ».
+            </p>
+          </div>
+          <div>
+            <label className={labelClass}>Mots obligatoires dans l'intitulé ou l'annonce</label>
+            <textarea
+              rows={2}
+              value={requiredTextWordsText}
+              onChange={(e) => setRequiredTextWordsText(e.target.value)}
+              placeholder="stage, stagiaire, internship"
+              className={inputClass}
+            />
+            <p className={hintClass}>
+              Laisser vide pour ne pas s'en servir. Sinon, une offre est écartée si ni son intitulé ni son texte ne
+              contiennent l'un de ces mots (par exemple « stage » pour ne garder que les stages).
             </p>
           </div>
           <div>
