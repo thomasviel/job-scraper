@@ -263,7 +263,8 @@ export async function buildJobFilter(settings: JobFilterSettings) {
     const title = normalize(job.job_title || "");
     const plainTitle = title.replace(/ e(?= )/g, "");
     const byWord = words.find(
-      (w) => title.includes(w.word) && !w.except.some((e) => title.includes(e) || plainTitle.includes(e))
+      // "Chargé(e) d'accueil" / "CHARGE-E D'ACCUEIL" match "Chargé d'accueil": the feminine "e" is ignored.
+      (w) => (title.includes(w.word) || plainTitle.includes(w.word)) && !w.except.some((e) => title.includes(e) || plainTitle.includes(e))
     );
     if (byWord) return `title: ${byWord.label}`;
     if (required.length && !required.some((w) => title.includes(w))) return "title: none of the required words";
