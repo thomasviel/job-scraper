@@ -53,3 +53,14 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: npm run manage
+
+      # Fork: safety net. New jobs are filtered when they are saved, but a run where geo.api.gouv.fr did
+      # not answer skips the distance filter: the filters are applied again to all saved jobs every day.
+      - name: Apply filters to saved jobs (safety net)
+        if: always()
+        working-directory: web
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npx tsx scripts/apply-job-filters.ts

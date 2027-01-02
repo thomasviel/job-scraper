@@ -116,8 +116,8 @@ export function locateTown(town: string, department: string | null = null): Prom
     const code = department ? await departmentCode(department) : null;
     if (code) params.set("codeDepartement", code);
     try {
-      const res = await fetch(`https://geo.api.gouv.fr/communes?${params}`, { signal: AbortSignal.timeout(10000) });
-      if (!res.ok) return null;
+      const res = await fetch(`https://geo.api.gouv.fr/communes?${params}`, { signal: AbortSignal.timeout(15000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const list = (await res.json()) as Array<{ nom: string; centre?: { coordinates?: [number, number] } }>;
       const withCentre = list.filter((c) => c.centre?.coordinates);
       // Exact name first, then a commune whose name starts with it ("Segré" -> "Segré-en-Anjou Bleu",
@@ -134,6 +134,8 @@ export function locateTown(town: string, department: string | null = null): Prom
       const [lon, lat] = best.centre!.coordinates!;
       return { name: best.nom, lat, lon };
     } catch {
+      // Network error or timeout: not cached, so a later call can try again.
+      placeCache.delete(key);
       return null;
     }
   })();
@@ -245,7 +247,13 @@ export async function buildJobFilter(settings: JobFilterSettings) {
   const centers: Place[] = [];
   if (settings.distance_enabled && settings.center_town) {
     for (const town of settings.center_town.split(/\s*[\/;]\s*/).filter(Boolean)) {
-      const found = await locateTown(town);
+      // geo.api.gouv.fr sometimes does not answer: without the centre the distance filter would be
+      // skipped for the whole run, so it is asked again before giving up.
+      let found = await locateTown(town);
+      for (let attempt = 1; !found && attempt <= 3; attempt++) {
+        await new Promise((r) => setTimeout(r, attempt * 5000));
+        found = await locateTown(town);
+      }
       if (found) centers.push(found);
       else console.warn(`[Filters] Town "${town}" not found: it is left out of the distance filter.`);
     }
